@@ -1,50 +1,31 @@
-# PulseNotch build commands. Uses the full Xcode even if xcode-select points at the Command Line Tools.
-export DEVELOPER_DIR ?= /Applications/Xcode.app/Contents/Developer
-KIT := Packages/PulseNotchKit
-BUILD := build
-APP := $(BUILD)/Build/Products/Debug/PulseNotch.app
+# PulseNotch monorepo. The Mac app lives in macos/, the website in web/.
+# App targets pass through to macos/Makefile, so `make run` works from here.
 
-.PHONY: help project build test run stop tools diagnose clean lint
+APP_TARGETS := project build test run stop tools diagnose lint clean
+
+.PHONY: help $(APP_TARGETS) web-install web-dev web-build web-lint
 
 help:
-	@echo "make project   generate PulseNotch.xcodeproj from project.yml"
-	@echo "make build     build the app (Debug)"
-	@echo "make test      run all package tests"
-	@echo "make run       build and launch the app"
-	@echo "make stop      quit the running app"
-	@echo "make tools     build pulsenotch-hook, pn, pulsenotch-mcp, pn-diagnose"
-	@echo "make diagnose  run the hardware trial runs (S05/S06)"
-	@echo "make lint      swift-format lint, if installed"
-	@echo "make clean     remove build output and the generated project"
+	@echo "Mac app (macos/):"
+	@$(MAKE) --no-print-directory -C macos help
+	@echo ""
+	@echo "Website (web/):"
+	@echo "make web-install  install the website's packages (pnpm)"
+	@echo "make web-dev      run the website at http://localhost:3000"
+	@echo "make web-build    production build of the website"
+	@echo "make web-lint     lint the website"
 
-project:
-	xcodegen generate --quiet
+$(APP_TARGETS):
+	@$(MAKE) --no-print-directory -C macos $@
 
-build: project
-	xcodebuild -project PulseNotch.xcodeproj -scheme PulseNotch -configuration Debug \
-	  -derivedDataPath $(BUILD) -destination 'platform=macOS' build -quiet
+web-install:
+	cd web && pnpm install --frozen-lockfile
 
-test:
-	swift test --package-path $(KIT)
+web-dev:
+	cd web && pnpm run dev
 
-run: build stop
-	open $(APP)
+web-build:
+	cd web && pnpm run build
 
-stop:
-	-@pkill -x PulseNotch || true
-
-tools:
-	swift build --package-path $(KIT) -c release --product pulsenotch-hook
-	swift build --package-path $(KIT) -c release --product pn
-	swift build --package-path $(KIT) -c release --product pulsenotch-mcp
-	swift build --package-path $(KIT) --product pn-diagnose
-
-diagnose:
-	swift build --package-path $(KIT) --product pn-diagnose
-	$(KIT)/.build/debug/pn-diagnose
-
-lint:
-	@command -v swift-format >/dev/null && swift-format lint --recursive App $(KIT)/Sources $(KIT)/Tests || echo "swift-format not found (ships with Xcode 16+: xcrun swift-format)"
-
-clean:
-	rm -rf $(BUILD) $(KIT)/.build PulseNotch.xcodeproj
+web-lint:
+	cd web && pnpm run lint

@@ -1,5 +1,5 @@
 # ── Build output ──────────────────────────────────────────────
-/build/
+/macos/build/
 .build/
 DerivedData/
 *.xcarchive
@@ -13,9 +13,9 @@ xcuserdata/
 *.xcuserstate
 .swiftpm/
 
-# ── Website ───────────────────────────────────────────────────
-# notch-web/ is its own repository (Pulse-notch-site) checked out here for convenience.
-/notch-web/
+# ── Website (web/ also has its own .gitignore) ───────────────
+node_modules/
+.next/
 
 # ── Editors & macOS ───────────────────────────────────────────
 .DS_Store

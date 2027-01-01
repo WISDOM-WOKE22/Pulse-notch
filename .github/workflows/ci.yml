@@ -14,42 +14,82 @@ permissions:
   contents: read
 
 jobs:
-  test:
-    name: Package tests
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-latest
+    outputs:
+      macos: ${{ steps.filter.outputs.macos }}
+      web: ${{ steps.filter.outputs.web }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            macos:
+              - 'macos/**'
+              - '.github/workflows/ci.yml'
+            web:
+              - 'web/**'
+              - '.github/workflows/ci.yml'
+
+  macos-test:
+    name: Mac app · tests
+    needs: changes
+    if: needs.changes.outputs.macos == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: macos-15
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-
       - name: Select the newest Xcode
         uses: maxim-lobanov/setup-xcode@v1
         with:
           xcode-version: latest-stable
-
       - name: Cache SwiftPM build
         uses: actions/cache@v4
         with:
-          path: Packages/PulseNotchKit/.build
-          key: spm-${{ runner.os }}-${{ hashFiles('Packages/PulseNotchKit/Package.swift', 'Packages/PulseNotchKit/Package.resolved') }}
+          path: macos/Packages/PulseNotchKit/.build
+          key: spm-${{ runner.os }}-${{ hashFiles('macos/Packages/PulseNotchKit/Package.swift', 'macos/Packages/PulseNotchKit/Package.resolved') }}
           restore-keys: spm-${{ runner.os }}-
-
       - name: Run tests
-        run: swift test --package-path Packages/PulseNotchKit
+        run: swift test --package-path macos/Packages/PulseNotchKit
 
-  build:
-    name: Build app
+  macos-build:
+    name: Mac app · build
+    needs: changes
+    if: needs.changes.outputs.macos == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: macos-15
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-
       - name: Select the newest Xcode
         uses: maxim-lobanov/setup-xcode@v1
         with:
           xcode-version: latest-stable
-
       - name: Install XcodeGen
         run: brew install xcodegen
-
       - name: Build (Debug, ad-hoc signed)
-        run: make build DEVELOPER_DIR="$(xcode-select -p)"
+        run: make -C macos build DEVELOPER_DIR="$(xcode-select -p)"
+
+  web:
+    name: Website · lint and build
+    needs: changes
+    if: needs.changes.outputs.web == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run lint
+      - run: pnpm run build

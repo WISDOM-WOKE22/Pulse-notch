@@ -16,3 +16,5 @@ Start with the PRD for the why, then FEATURES for the what. The deep-dives expla
 Code comments refer to these files by name and section, for example `AGENTS.md §8.3`.
 
 The UI is designed in Figma first. The design file is linked from the PRD; it is shared by invitation.
+
+Paths in these documents such as `App/Sources/…` or `Packages/PulseNotchKit/…` are inside [`macos/`](../macos).

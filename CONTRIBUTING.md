@@ -12,19 +12,24 @@ Thanks for helping. This guide covers how to set up, the rules the code follows 
 
 ```sh
 brew install xcodegen
-make test    # package tests
-make run     # build and launch the app
+make test    # Mac app package tests
+make run     # build and launch the Mac app
+
+# website (needs Node 22 and pnpm)
+make web-install
+make web-dev  # http://localhost:3000
 ```
 
 You need macOS 15 or later and Xcode 16 or later. See the [README](./README.md#getting-started) for the full list of `make` targets and the debug helpers (`pulsenotch://demo/...`, the Design Gallery).
 
-`PulseNotch.xcodeproj` is generated. Change `project.yml`, then run `make project`. Never commit the `.xcodeproj`.
+`macos/PulseNotch.xcodeproj` is generated. Change `macos/project.yml`, then run `make project`. Never commit the `.xcodeproj`.
 
 ## How the code is organised
 
-- `App/` is the thin app target: it wires modules together and owns the menu bar.
-- `Packages/PulseNotchKit/` holds every module as its own target (`PNCore`, `PNShell`, `PNAgents`, …) plus the CLI tools.
+- `macos/` is the Mac app. `macos/App/` is the thin app target: it wires modules together and owns the menu bar.
+- `macos/Packages/PulseNotchKit/` holds every module as its own target (`PNCore`, `PNShell`, `PNAgents`, …) plus the CLI tools.
 - **Feature modules never import each other.** They publish `Activity` values to `NotchStateStore` (in `PNCore`), and the shell renders them. A new feature is a new module or a change inside one module, plus wiring in `App/`.
+- `web/` is the website (Next.js). Its own [README](./web/README.md) explains how it's put together.
 - Specs live in [`docs/`](./docs). When a change alters behaviour described there, update the doc in the same pull request.
 
 ## Rules that never change
@@ -42,17 +47,17 @@ These protect users. Pull requests that break them won't be merged.
 ## Code style
 
 - Swift 6 with strict concurrency. SwiftUI plus AppKit where needed.
-- Format with the repo's `.swift-format` config: `make lint` (or `xcrun swift-format lint --recursive App Packages`).
+- Format with the repo's `.swift-format` config: `make lint` (or `xcrun swift-format lint --recursive macos/App macos/Packages`).
 - Prefer small, pure, testable types (see `CalendarLogic`, `ActivityArbiter`) with a thin service or view on top.
 - Keep comments about *why*, not *what*.
 
 ## Tests
 
-- Every model, parser, adapter and arbiter rule gets unit tests (swift-testing) in the matching `Packages/PulseNotchKit/Tests/<Module>Tests` target.
-- Agent adapters are tested against recorded payloads in `Tests/PNAgentsTests/Fixtures/<agent>/<version>/`. When you add support for a new agent version, add its fixtures. Remove personal paths, tokens and prompts from recorded payloads before committing them.
+- Every model, parser, adapter and arbiter rule gets unit tests (swift-testing) in the matching `macos/Packages/PulseNotchKit/Tests/<Module>Tests` target.
+- Agent adapters are tested against recorded payloads in `macos/Packages/PulseNotchKit/Tests/PNAgentsTests/Fixtures/<agent>/<version>/`. When you add support for a new agent version, add its fixtures. Remove personal paths, tokens and prompts from recorded payloads before committing them.
 - UI changes: test that clicks and keys work, not just that the screen looks right. Add before and after screenshots to the pull request (launch with `-PNAllowCapture YES`).
 
-`make test` must pass before you open a pull request. CI runs it too.
+`make test` must pass before you open a pull request, and `make web-lint web-build` for website changes. CI runs both.
 
 ## Sending a pull request
 

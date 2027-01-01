@@ -32,14 +32,17 @@ Everything runs locally: nothing leaves your Mac, there is no account, and optio
 - A Mac running **macOS 15 Sequoia** or later (a notch is optional: Macs without one get a floating pill)
 - **Xcode 16** or later
 - [XcodeGen](https://github.com/yonaskolb/XcodeGen): `brew install xcodegen`
+- For the website only: Node 22 and [pnpm](https://pnpm.io)
 
 ## Getting started
 
 ```sh
 git clone https://github.com/OWNER/REPO.git pulsenotch
 cd pulsenotch
-make run        # generates the Xcode project, builds the app and launches it
+make run        # generates the Xcode project, builds the Mac app and launches it
 ```
+
+Run `make` from the repo root: app commands pass through to `macos/Makefile`, and `make web-*` runs the website.
 
 A PulseNotch icon appears in the menu bar. To connect an agent, open **Settings → Agents** and install its hooks. PulseNotch shows the exact change to the agent's config and backs up the file before writing it.
 
@@ -48,56 +51,61 @@ A PulseNotch icon appears in the menu bar. To connect an agent, open **Settings 
 | Command | What it does |
 |---|---|
 | `make project` | Generate `PulseNotch.xcodeproj` from `project.yml` |
-| `make build` | Build the app (Debug) into `build/` |
+| `make build` | Build the app (Debug) into `macos/build/` |
 | `make run` / `make stop` | Build and launch the app / quit it |
 | `make test` | Run all package tests (swift-testing) |
 | `make tools` | Build the CLI tools: `pulsenotch-hook`, `pn`, `pulsenotch-mcp` |
 | `make diagnose` | Hardware checks: notch geometry, brightness, media keys, battery, Now Playing, Bluetooth |
 | `make lint` | `swift-format lint` |
 | `make clean` | Remove build output and the generated project |
+| `make web-install` / `make web-dev` | Install the website's packages (pnpm) / run it at http://localhost:3000 |
+| `make web-build` / `make web-lint` | Production build / lint of the website |
 
 The Makefile uses `/Applications/Xcode.app` even if `xcode-select` points at the Command Line Tools. Override it with `DEVELOPER_DIR=…`.
 
-To work in Xcode, run `make project` and open `PulseNotch.xcodeproj`. The project file is generated, so edit `project.yml`, not the `.xcodeproj`.
+To work in Xcode, run `make project` and open `macos/PulseNotch.xcodeproj`. The project file is generated, so edit `macos/project.yml`, not the `.xcodeproj`.
 
 ### Debug helpers (Debug builds only)
 
 - Menu bar icon → **Demo** triggers every island state. **Design Gallery…** shows all tokens and controls.
 - From a shell: `open pulsenotch://demo/permission` (also `volume`, `done`, `critical`, `charging`, `music`, `meeting`, `all`, `clear`) and `open pulsenotch://island/open|close`.
 - The island is hidden from screenshots and screen sharing by default. To capture it, launch with
-  `open build/Build/Products/Debug/PulseNotch.app --args -PNAllowCapture YES`.
+  `open macos/build/Build/Products/Debug/PulseNotch.app --args -PNAllowCapture YES`.
 - Logs: `log stream --predicate 'subsystem == "app.pulsenotch"' --level debug`
 
 ## Project layout
 
 ```
 .
-├── App/                          macOS app target: app delegate, menu bar, wiring between modules
-│   ├── Sources/
-│   ├── Resources/Assets.xcassets
-│   ├── Helpers/NowPlaying/       Now Playing helper (loaded into Apple's perl, see docs/MUSIC.md §3.1)
-│   ├── Info.plist
-│   └── PulseNotch.entitlements
-├── Packages/PulseNotchKit/       Swift package: every module is its own target
-│   ├── Sources/
-│   │   ├── PNCore                Activity model, arbiter, state store, services, settings store
-│   │   ├── PNDesign              design tokens, motion, shared controls, Design Gallery
-│   │   ├── PNShell               notch panel, geometry, island layout and view
-│   │   ├── PNSystem              battery, volume, brightness, media keys
-│   │   ├── PNDevices             Bluetooth, AirPods, AirPlay, AirDrop
-│   │   ├── PNMedia               Now Playing readers, lyrics, Up Next
-│   │   ├── PNAgents              agent adapters, sessions, approvals, usage, CI
-│   │   ├── PNCommands            command watcher (`pn run`)
-│   │   ├── PNCalendar            next meeting and Join links
-│   │   ├── PNSettings            Settings window
-│   │   ├── PNProtocol            socket protocol shared with the CLI tools
-│   │   ├── PNTestSupport         fakes and fixtures for tests and demos
-│   │   └── pulsenotch-hook, pn, pulsenotch-mcp, pn-diagnose   (CLI tools)
-│   └── Tests/                    one test target per module, with recorded fixtures
-├── docs/                         product spec, feature specs, roadmap
-├── .github/                      CI, issue and pull-request templates
-├── project.yml                   XcodeGen project definition
-└── Makefile
+├── macos/                            the Mac app
+│   ├── App/                          app target: app delegate, menu bar, wiring between modules
+│   │   ├── Sources/
+│   │   ├── Resources/Assets.xcassets
+│   │   ├── Helpers/NowPlaying/       Now Playing helper (loaded into Apple's perl, see docs/MUSIC.md §3.1)
+│   │   ├── Info.plist
+│   │   └── PulseNotch.entitlements
+│   ├── Packages/PulseNotchKit/       Swift package: every module is its own target
+│   │   ├── Sources/
+│   │   │   ├── PNCore                Activity model, arbiter, state store, services, settings store
+│   │   │   ├── PNDesign              design tokens, motion, shared controls, Design Gallery
+│   │   │   ├── PNShell               notch panel, geometry, island layout and view
+│   │   │   ├── PNSystem              battery, volume, brightness, media keys
+│   │   │   ├── PNDevices             Bluetooth, AirPods, AirPlay, AirDrop
+│   │   │   ├── PNMedia               Now Playing readers, lyrics, Up Next
+│   │   │   ├── PNAgents              agent adapters, sessions, approvals, usage, CI
+│   │   │   ├── PNCommands            command watcher (`pn run`)
+│   │   │   ├── PNCalendar            next meeting and Join links
+│   │   │   ├── PNSettings            Settings window
+│   │   │   ├── PNProtocol            socket protocol shared with the CLI tools
+│   │   │   ├── PNTestSupport         fakes and fixtures for tests and demos
+│   │   │   └── pulsenotch-hook, pn, pulsenotch-mcp, pn-diagnose   (CLI tools)
+│   │   └── Tests/                    one test target per module, with recorded fixtures
+│   ├── project.yml                   XcodeGen project definition
+│   └── Makefile
+├── web/                              the website (Next.js + Motion), see web/README.md
+├── docs/                             product spec, feature specs, roadmap
+├── .github/                          CI, issue and pull-request templates
+└── Makefile                          runs macos/ and web/ commands from the root
 ```
 
 **Architecture rule:** feature modules never import each other. They publish `Activity` values to `NotchStateStore`, and the shell renders them. See [docs/BUILD_PLAN.md §2](./docs/BUILD_PLAN.md) for the module map.
