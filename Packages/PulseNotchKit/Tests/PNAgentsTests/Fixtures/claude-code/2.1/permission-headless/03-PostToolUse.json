@@ -1,0 +1,30 @@
+{
+ "context_window": {
+  "context_window_size": 1000000
+ },
+ "cwd": "/Users/dev/api",
+ "duration_ms": 3,
+ "effort": {
+  "level": "medium"
+ },
+ "hook_event_name": "PostToolUse",
+ "model": "claude-haiku-5-5",
+ "permission_mode": "default",
+ "prompt_id": "1522ff82-6b6c-4bb8-94b7-20c9467bde0b",
+ "session_id": "f3894d1c-e66d-48d3-830d-f02080234a7d",
+ "tool_input": {
+  "file_path": "/Users/dev/api/hello.txt"
+ },
+ "tool_name": "Read",
+ "tool_response": {
+  "file": {
+   "content": "hello from fixture\n",
+   "filePath": "/Users/dev/api/hello.txt",
+   "numLines": 2,
+   "startLine": 1,
+   "totalLines": 2
+  },
+  "type": "text"
+ },
+ "tool_use_id": "toolu_01PJ8rVrFtsX11QFMAhxiR6w"
+}

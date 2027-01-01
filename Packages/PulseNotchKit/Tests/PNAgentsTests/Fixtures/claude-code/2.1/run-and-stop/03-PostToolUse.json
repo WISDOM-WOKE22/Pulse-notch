@@ -1,0 +1,28 @@
+{
+ "context_window": {
+  "context_window_size": 1000000
+ },
+ "cwd": "/Users/dev/api",
+ "duration_ms": 118,
+ "effort": {
+  "level": "medium"
+ },
+ "hook_event_name": "PostToolUse",
+ "model": "claude-haiku-5-5",
+ "permission_mode": "default",
+ "prompt_id": "c9da92e1-d955-41f3-83dc-d7957d37a9db",
+ "session_id": "75f85da1-5962-4b06-b6d0-fe44e1e663f6",
+ "tool_input": {
+  "command": "echo done",
+  "description": "Run echo done"
+ },
+ "tool_name": "Bash",
+ "tool_response": {
+  "interrupted": false,
+  "isImage": false,
+  "noOutputExpected": false,
+  "stderr": "",
+  "stdout": "done"
+ },
+ "tool_use_id": "toolu_01S7zsW8CcX5xu4kRdGe2rVd"
+}

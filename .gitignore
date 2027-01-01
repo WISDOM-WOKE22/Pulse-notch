@@ -1,0 +1,19 @@
+# Build output
+/build/
+.build/
+DerivedData/
+*.xcodeproj
+!*.xcodeproj/project.xcworkspace/xcshareddata/
+xcuserdata/
+*.xcuserstate
+.swiftpm/
+
+# macOS
+.DS_Store
+
+# Secrets never go in the repo
+*.p12
+*.cer
+*.mobileprovision
+.env
+api.json

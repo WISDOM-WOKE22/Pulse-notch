@@ -1,0 +1,1 @@
+{"session_id":"cx-1","cwd":"/Users/dev/api","hook_event_name":"PermissionRequest","turn_id":"t1","tool_name":"Bash","tool_input":{"command":"git push --force","description":null}}

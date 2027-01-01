@@ -1,0 +1,132 @@
+# Generate the Xcode project with:  make project   (needs `brew install xcodegen`)
+# PulseNotch.xcodeproj is generated: don't edit it by hand, edit this file.
+name: PulseNotch
+options:
+  bundleIdPrefix: app.pulsenotch
+  deploymentTarget:
+    macOS: "15.0"
+  createIntermediateGroups: true
+  developmentLanguage: en
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.0.1"
+    CURRENT_PROJECT_VERSION: "1"
+    ENABLE_HARDENED_RUNTIME: YES
+    DEAD_CODE_STRIPPING: YES
+    # Local builds are ad-hoc signed. Developer ID signing is set up in S52 (decision D2).
+    CODE_SIGN_IDENTITY: "-"
+    CODE_SIGN_STYLE: Manual
+    DEVELOPMENT_TEAM: ""
+
+packages:
+  PulseNotchKit:
+    path: Packages/PulseNotchKit
+
+targets:
+  PulseNotch:
+    type: application
+    platform: macOS
+    sources:
+      - path: App/Sources
+      - path: App/Resources
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: PulseNotch
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSUIElement: true
+        LSMinimumSystemVersion: "15.0"
+        NSHumanReadableCopyright: "© 2026 PulseNotch"
+        CFBundleURLTypes:
+          - CFBundleURLName: app.pulsenotch.url
+            CFBundleURLSchemes: [pulsenotch]
+        # Permission explanations (each is requested only when its module is turned on, PRD §7).
+        NSBluetoothAlwaysUsageDescription: PulseNotch shows your AirPods and other Bluetooth devices, with their battery, when they connect.
+        NSAppleEventsUsageDescription: PulseNotch controls music and video apps, shows the title of what a browser tab is playing, and jumps to your agent's terminal window when you ask it to.
+        NSCalendarsFullAccessUsageDescription: PulseNotch shows your next meeting and a Join button.
+        NSMicrophoneUsageDescription: PulseNotch listens only while you ask it to identify a song.
+        NSDownloadsFolderUsageDescription: PulseNotch watches Downloads only to show files you receive by AirDrop.
+        NSFocusStatusUsageDescription: PulseNotch shows when a Focus turns on and quiets its alerts during it.
+    entitlements:
+      path: App/PulseNotch.entitlements
+      properties:
+        com.apple.security.automation.apple-events: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.pulsenotch
+        PRODUCT_NAME: PulseNotch
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: NO
+        ENABLE_APP_SANDBOX: NO # distributed outside the Mac App Store (PRD §8.7)
+        ENABLE_USER_SCRIPT_SANDBOXING: NO # the helper script runs `swift build`
+    postBuildScripts:
+      - name: Embed CLI helpers
+        basedOnDependencyAnalysis: false
+        script: |
+          # pulsenotch-hook, pn and pulsenotch-mcp ship inside the app (AGENTS.md §2.1) and are
+          # linked into ~/.local/bin only when the user installs hooks.
+          set -e
+          PKG="$SRCROOT/Packages/PulseNotchKit"
+          CONF=debug; [ "$CONFIGURATION" = "Release" ] && CONF=release
+          SB() { env -i PATH="/usr/bin:/bin:/usr/sbin:/sbin" HOME="$HOME" DEVELOPER_DIR="$DEVELOPER_DIR" xcrun swift build --package-path "$PKG" -c "$CONF" "$@"; }
+          for p in pulsenotch-hook pn pulsenotch-mcp; do SB --product "$p"; done
+          BIN=$(SB --show-bin-path)
+          DEST="$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH/Helpers"
+          mkdir -p "$DEST"
+          for p in pulsenotch-hook pn pulsenotch-mcp; do
+            cp -f "$BIN/$p" "$DEST/$p"
+            codesign --force --sign - --options runtime "$DEST/$p"
+          done
+      - name: Build Now Playing helper
+        basedOnDependencyAnalysis: false
+        script: |
+          # Loaded into Apple's perl, which may read system Now Playing (MUSIC.md §3.1). Both files
+          # live in Resources: a script isn't valid nested code in Helpers.
+          set -e
+          SRC="$SRCROOT/App/Helpers/NowPlaying"
+          DEST="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/NowPlaying"
+          mkdir -p "$DEST"
+          cp -f "$SRC/now-playing.pl" "$DEST/"
+          # arm64e is what Apple's perl runs as on Apple silicon.
+          xcrun --sdk macosx clang -Wall -fobjc-arc -O2 -mmacosx-version-min="$MACOSX_DEPLOYMENT_TARGET" \
+            -arch arm64 -arch arm64e -arch x86_64 -dynamiclib -framework Foundation \
+            "$SRC/NowPlaying.m" -o "$DEST/libPNNowPlaying.dylib"
+          codesign --force --sign "${EXPANDED_CODE_SIGN_IDENTITY:--}" --options runtime "$DEST/libPNNowPlaying.dylib"
+    dependencies:
+      - package: PulseNotchKit
+        product: PNCore
+      - package: PulseNotchKit
+        product: PNDesign
+      - package: PulseNotchKit
+        product: PNShell
+      - package: PulseNotchKit
+        product: PNSystem
+      - package: PulseNotchKit
+        product: PNDevices
+      - package: PulseNotchKit
+        product: PNMedia
+      - package: PulseNotchKit
+        product: PNAgents
+      - package: PulseNotchKit
+        product: PNCommands
+      - package: PulseNotchKit
+        product: PNCalendar
+      - package: PulseNotchKit
+        product: PNSettings
+      - package: PulseNotchKit
+        product: PNTestSupport
+
+schemes:
+  PulseNotch:
+    build:
+      targets:
+        PulseNotch: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+    archive:
+      config: Release

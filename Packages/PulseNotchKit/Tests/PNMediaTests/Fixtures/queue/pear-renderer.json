@@ -1,0 +1,25 @@
+{
+  "items": [
+    {"playlistPanelVideoRenderer": {
+      "title": {"runs": [{"text": "Neon Harbor"}]},
+      "longBylineText": {"runs": [{"text": "The Placeholders"}, {"text": " • "}, {"text": "Test Signals"}, {"text": " • "}, {"text": "2026"}]},
+      "shortBylineText": {"runs": [{"text": "The Placeholders"}]},
+      "lengthText": {"runs": [{"text": "3:21"}]},
+      "videoId": "vid000", "selected": true,
+      "thumbnail": {"thumbnails": [{"url": "https://lh3.example/t60", "width": 60}, {"url": "https://lh3.example/t120", "width": 120}]}
+    }},
+    {"playlistPanelVideoWrapperRenderer": {"primaryRenderer": {"playlistPanelVideoRenderer": {
+      "title": {"runs": [{"text": "Paper Kites"}]},
+      "longBylineText": {"runs": [{"text": "The Placeholders"}, {"text": " • "}, {"text": "Test Signals"}, {"text": " • "}, {"text": "2026"}]},
+      "lengthText": {"simpleText": "3:00"},
+      "videoId": "vid001", "selected": false
+    }}}},
+    {"playlistPanelVideoRenderer": {
+      "title": {"simpleText": "Long Mix"},
+      "shortBylineText": {"runs": [{"text": "DJ Example"}]},
+      "lengthText": {"runs": [{"text": "1:02:03"}]},
+      "videoId": "vid002"
+    }}
+  ],
+  "autoPlaying": false
+}

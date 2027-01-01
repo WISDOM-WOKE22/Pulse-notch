@@ -1,0 +1,8 @@
+{
+ "cwd": "/Users/dev/api",
+ "hook_event_name": "UserPromptSubmit",
+ "permission_mode": "default",
+ "prompt": "Read hello.txt, then run the shell command 'echo hi' and then try 'ls /nonexistent-dir-xyz'. Reply with one short line.",
+ "prompt_id": "1522ff82-6b6c-4bb8-94b7-20c9467bde0b",
+ "session_id": "f3894d1c-e66d-48d3-830d-f02080234a7d"
+}

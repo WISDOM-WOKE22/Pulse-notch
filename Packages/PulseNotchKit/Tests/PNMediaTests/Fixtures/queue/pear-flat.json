@@ -1,0 +1,5 @@
+[
+  {"title": "Neon Harbor", "author": "The Placeholders", "duration": 201, "videoId": "vid000"},
+  {"title": "Paper Kites", "author": "The Placeholders", "album": "Test Signals", "duration": "3:00", "videoId": "vid001", "imageSrc": "https://lh3.example/k"},
+  {"title": "Third", "artist": "Someone", "songDuration": 150, "videoId": "vid002"}
+]

@@ -1,0 +1,28 @@
+{
+  "currently_playing": {
+    "id": "0cur", "uri": "spotify:track:0cur", "name": "Neon Harbor", "duration_ms": 201000, "type": "track",
+    "artists": [{"name": "The Placeholders"}],
+    "album": {"name": "Test Signals", "images": [{"url": "https://i.scdn.co/image/cur640", "width": 640, "height": 640}]}
+  },
+  "queue": [
+    {
+      "id": "1aaa", "uri": "spotify:track:1aaa", "name": "Paper Kites", "duration_ms": 180500, "type": "track",
+      "artists": [{"name": "The Placeholders"}, {"name": "Guest Singer"}],
+      "album": {"name": "Test Signals", "images": [
+        {"url": "https://i.scdn.co/image/a640", "width": 640, "height": 640},
+        {"url": "https://i.scdn.co/image/a300", "width": 300, "height": 300},
+        {"url": "https://i.scdn.co/image/a64", "width": 64, "height": 64}
+      ]}
+    },
+    {
+      "id": "1aaa", "uri": "spotify:track:1aaa", "name": "Paper Kites", "duration_ms": 180500, "type": "track",
+      "artists": [{"name": "The Placeholders"}],
+      "album": {"name": "Test Signals", "images": []}
+    },
+    {
+      "id": "ep01", "uri": "spotify:episode:ep01", "name": "Episode 12: Test Patterns", "duration_ms": 2400000, "type": "episode",
+      "images": [{"url": "https://i.scdn.co/image/ep300", "width": 300, "height": 300}],
+      "show": {"name": "Signal Talk", "publisher": "Placeholder Media"}
+    }
+  ]
+}

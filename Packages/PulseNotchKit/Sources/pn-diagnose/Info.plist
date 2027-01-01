@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key><string>app.pulsenotch.diagnose</string>
+    <key>CFBundleName</key><string>pn-diagnose</string>
+    <key>NSBluetoothAlwaysUsageDescription</key><string>pn-diagnose lists paired Bluetooth devices to check what PulseNotch can show.</string>
+</dict>
+</plist>

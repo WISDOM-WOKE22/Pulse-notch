@@ -1,0 +1,13 @@
+<svg width="48" height="48" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<radialGradient id="budg" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(22 18) rotate(60) scale(26)"><stop stop-color="#6A6D75"/><stop offset="0.6" stop-color="#33353A"/><stop offset="1" stop-color="#1A1B1E"/></radialGradient>
+<linearGradient id="tipg" x1="36" y1="20" x2="46" y2="34" gradientUnits="userSpaceOnUse"><stop stop-color="#3A3C42"/><stop offset="1" stop-color="#121315"/></linearGradient>
+</defs>
+<ellipse cx="38.5" cy="27" rx="7.5" ry="9" fill="url(#tipg)"/>
+<ellipse cx="41" cy="27" rx="2.6" ry="4" fill="#0A0A0B"/>
+<circle cx="22" cy="25" r="18" fill="url(#budg)"/>
+<circle cx="22" cy="25" r="11" fill="#2A2C31"/>
+<circle cx="22" cy="25" r="11" stroke="#FFFFFF" stroke-opacity="0.10" stroke-width="1"/>
+<ellipse cx="17" cy="15" rx="8" ry="4.5" fill="#FFFFFF" opacity="0.22"/>
+<circle cx="22" cy="25" r="2.2" fill="#8C8F97" opacity="0.7"/>
+</svg>

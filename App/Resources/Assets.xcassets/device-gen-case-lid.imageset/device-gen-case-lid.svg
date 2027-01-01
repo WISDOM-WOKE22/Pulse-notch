@@ -1,0 +1,10 @@
+<svg width="140" height="56" viewBox="0 0 140 56" fill="none" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<linearGradient id="lidg" x1="70" y1="0" x2="70" y2="56" gradientUnits="userSpaceOnUse"><stop stop-color="#5B5E66"/><stop offset="0.55" stop-color="#34363C"/><stop offset="1" stop-color="#1F2024"/></linearGradient>
+<linearGradient id="lidh" x1="70" y1="3" x2="70" y2="26" gradientUnits="userSpaceOnUse"><stop stop-color="#FFFFFF" stop-opacity="0.32"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient>
+</defs>
+<path d="M4 56V40C4 17.9 21.9 4 44 4H96C118.1 4 136 17.9 136 40V56H4Z" fill="url(#lidg)"/>
+<path d="M14 30C17 15 30 9 46 9H94C110 9 123 15 126 30C112 23 96 21 70 21C44 21 28 23 14 30Z" fill="url(#lidh)"/>
+<rect x="4" y="52" width="132" height="4" fill="#141518"/>
+<rect x="56" y="48" width="28" height="3" rx="1.5" fill="#0E0F11" opacity="0.8"/>
+</svg>

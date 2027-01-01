@@ -1,0 +1,10 @@
+{
+  "id": 101,
+  "trackName": "Neon Harbor",
+  "artistName": "The Placeholders",
+  "albumName": "Test Signals",
+  "duration": 201.0,
+  "instrumental": false,
+  "plainLyrics": "Lights along the water\nCounting every wave\n\nNeon on the harbor\nSignals that we gave",
+  "syncedLyrics": "[ar:The Placeholders]\n[ti:Neon Harbor]\n[00:10.00]Lights along the water\n[00:14.50]Counting every wave\n[00:19.00]\n[00:25.20]Neon on the harbor\n[00:29.80]Signals that we gave"
+}

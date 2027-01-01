@@ -1,0 +1,13 @@
+<svg width="140" height="72" viewBox="0 0 140 72" fill="none" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<linearGradient id="bodyg" x1="70" y1="0" x2="70" y2="72" gradientUnits="userSpaceOnUse"><stop stop-color="#45474E"/><stop offset="0.5" stop-color="#2C2E33"/><stop offset="1" stop-color="#18191C"/></linearGradient>
+<linearGradient id="bodyh" x1="70" y1="40" x2="70" y2="70" gradientUnits="userSpaceOnUse"><stop stop-color="#FFFFFF" stop-opacity="0"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0.10"/></linearGradient>
+</defs>
+<path d="M4 0H136V30C136 53.2 118.1 68 96 68H44C21.9 68 4 53.2 4 30V0Z" fill="url(#bodyg)"/>
+<path d="M10 40C18 56 30 62 46 62H94C110 62 122 56 130 40C128 58 114 68 96 68H44C26 68 12 58 10 40Z" fill="url(#bodyh)"/>
+<rect x="4" y="0" width="132" height="2" fill="#5E6168" opacity="0.6"/>
+<ellipse cx="48" cy="5" rx="12" ry="5" fill="#0A0A0C"/>
+<ellipse cx="92" cy="5" rx="12" ry="5" fill="#0A0A0C"/>
+<rect x="44" y="4" width="8" height="10" rx="4" fill="#050506"/>
+<rect x="88" y="4" width="8" height="10" rx="4" fill="#050506"/>
+</svg>

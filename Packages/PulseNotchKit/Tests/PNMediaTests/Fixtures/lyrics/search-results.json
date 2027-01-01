@@ -1,0 +1,42 @@
+[
+  {
+    "id": 201,
+    "trackName": "Neon Harbor (Live)",
+    "artistName": "The Placeholders",
+    "albumName": "Live at Nowhere",
+    "duration": 260.0,
+    "instrumental": false,
+    "plainLyrics": "Live version words",
+    "syncedLyrics": "[00:05.00]Live version words"
+  },
+  {
+    "id": 202,
+    "trackName": "Neon Harbor",
+    "artistName": "The Placeholders",
+    "albumName": "Singles",
+    "duration": 203.5,
+    "instrumental": false,
+    "plainLyrics": "Further away",
+    "syncedLyrics": "[00:01.00]Further away"
+  },
+  {
+    "id": 203,
+    "trackName": "Neon Harbor",
+    "artistName": "The Placeholders",
+    "albumName": "Test Signals (Deluxe)",
+    "duration": 202.0,
+    "instrumental": false,
+    "plainLyrics": "Closest match",
+    "syncedLyrics": "[00:02.00]Closest match"
+  },
+  {
+    "id": 204,
+    "trackName": "Neon Harbor",
+    "artistName": "The Placeholders",
+    "albumName": "Empty",
+    "duration": 201.0,
+    "instrumental": false,
+    "plainLyrics": null,
+    "syncedLyrics": null
+  }
+]

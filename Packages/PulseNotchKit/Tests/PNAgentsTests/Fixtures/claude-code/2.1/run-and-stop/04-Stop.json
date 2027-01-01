@@ -1,0 +1,18 @@
+{
+ "background_tasks": [],
+ "context_window": {
+  "context_window_size": 1000000
+ },
+ "cwd": "/Users/dev/api",
+ "effort": {
+  "level": "medium"
+ },
+ "hook_event_name": "Stop",
+ "last_assistant_message": "done",
+ "model": "claude-haiku-5-5",
+ "permission_mode": "default",
+ "prompt_id": "c9da92e1-d955-41f3-83dc-d7957d37a9db",
+ "session_crons": [],
+ "session_id": "75f85da1-5962-4b06-b6d0-fe44e1e663f6",
+ "stop_hook_active": false
+}

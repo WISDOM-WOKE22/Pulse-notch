@@ -1,0 +1,1 @@
+[{"conclusion": "success", "createdAt": "2026-12-31T08:00:00Z", "databaseId": 53000000001, "headBranch": "feature/login", "headSha": "0000000000000000000000000000000000000001", "name": "CI", "status": "completed", "updatedAt": "2026-12-31T08:06:00Z", "url": "https://github.com/example/app/actions/runs/53000000001", "workflowName": "CI"}]

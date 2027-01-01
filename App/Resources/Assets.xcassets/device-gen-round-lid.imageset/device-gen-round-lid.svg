@@ -1,0 +1,12 @@
+<svg width="140" height="72" viewBox="0 0 140 72" fill="none" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<linearGradient id="lside" x1="0" y1="0" x2="140" y2="0" gradientUnits="userSpaceOnUse"><stop stop-color="#141517"/><stop offset="0.35" stop-color="#3C3E44"/><stop offset="0.6" stop-color="#50535A"/><stop offset="1" stop-color="#131416"/></linearGradient>
+<radialGradient id="ltop" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(56 20) rotate(20) scale(84 44)"><stop stop-color="#5A5D65"/><stop offset="0.55" stop-color="#2E3035"/><stop offset="1" stop-color="#17181B"/></radialGradient>
+<radialGradient id="eclipse" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(70 30) scale(30 14)"><stop stop-color="#0C0C0E"/><stop offset="0.8" stop-color="#1B1C20"/><stop offset="1" stop-color="#2B2D32" stop-opacity="0"/></radialGradient>
+</defs>
+<path d="M6 30V40C6 56.6 34.7 70 70 70C105.3 70 134 56.6 134 40V30H6Z" fill="url(#lside)"/>
+<ellipse cx="70" cy="30" rx="64" ry="30" fill="url(#ltop)"/>
+<ellipse cx="70" cy="30" rx="30" ry="14" fill="url(#eclipse)"/>
+<ellipse cx="70" cy="30" rx="30" ry="14" stroke="#FFFFFF" stroke-opacity="0.10"/>
+<path d="M24 18C36 8 54 4 72 4C88 4 102 7 112 13" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="2" stroke-linecap="round"/>
+</svg>
