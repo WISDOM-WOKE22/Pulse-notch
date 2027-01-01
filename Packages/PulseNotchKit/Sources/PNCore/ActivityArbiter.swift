@@ -52,8 +52,8 @@ public struct ArbiterResolution: Sendable, Equatable {
     public var nextChangeAt: Date?
     /// How many peekable activities share the owner's kind ("3 agents finished", F12 batching).
     public var peekGroupCount: Int = 1
-    /// The second ongoing activity, shown in the compact island's right wing (LIVE_ACTIVITIES.md
-    /// §3.1). Never the owner, never an announcement.
+    /// The second ongoing activity, shown in a bubble right of the compact island (Split Island,
+    /// LIVE_ACTIVITIES.md §3.1). Never the owner, never an announcement.
     public var companion: Activity?
 
     public static let empty = ArbiterResolution(peekOwner: nil, dots: [], overflow: 0, expanded: [], nextChangeAt: nil)
@@ -70,10 +70,10 @@ public struct ArbiterConfig: Sendable, Equatable {
     public var pauseExempt: Set<ActivityKind>
     /// Kinds whose simultaneous peeks are merged into one ("3 agents finished").
     public var groupedKinds: Set<ActivityKind>
-    /// Show a second ongoing activity in the compact island's right wing.
+    /// Show a second ongoing activity in a bubble right of the compact island.
     public var companionEnabled: Bool
     /// When music and another ongoing activity are both live, the other one takes the island and
-    /// music moves to the right wing.
+    /// music moves to the bubble.
     public var preferMusicCompanion: Bool
 
     public init(order: PriorityOrder = .default, disabledCategories: Set<ActivityCategory> = [],
@@ -120,6 +120,9 @@ public struct ActivityArbiter: Sendable {
         let live = Self.prune(all, now: now)
             .filter { !config.disabledCategories.contains($0.category) }
             .sorted { a, b in
+                // Charging that has been announced comes after everything else, whatever the order.
+                let sa = a.stepsAside(at: now), sb = b.stepsAside(at: now)
+                if sa != sb { return sb }
                 let ra = order.rank(of: a.kind), rb = order.rank(of: b.kind)
                 if ra != rb { return ra < rb }
                 // Same kind: a time-limited event (track change, up next) beats a persistent wing.
@@ -135,7 +138,7 @@ public struct ActivityArbiter: Sendable {
             a.canPeek(at: now) && (!paused || exempt.contains(a.kind))
         }
         let candidate = live.first(where: peekable)
-        var nextChange = live.compactMap(\.peekEndsAt).filter { $0 > now }.min()
+        var nextChange = live.flatMap { [$0.peekEndsAt, $0.stepsAsideAt] }.compactMap { $0 }.filter { $0 > now }.min()
         if paused, let until = config.pausedUntil { nextChange = [nextChange, until].compactMap { $0 }.min() }
         var owner: Activity?
 
@@ -190,6 +193,7 @@ public struct ActivityArbiter: Sendable {
             let candidates = live.filter { a in
                 guard a.id != o.id, !groupedIDs.contains(a.id), ongoing(a) else { return false }
                 if a.category == .music && o.category == .music { return false } // a track change and its own wing
+                if a.renderer == "battery" && o.renderer == "battery" { return false } // "Battery full" and its own wing
                 if let s = a.content.meta["session"], s == o.content.meta["session"] { return false } // same agent session
                 return true
             }

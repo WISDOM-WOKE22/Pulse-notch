@@ -41,11 +41,10 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
         w.title = "PulseNotch Settings"
         w.titlebarAppearsTransparent = true
         w.titleVisibility = .hidden
-        // A unified toolbar makes the title bar 52 pt tall, so the traffic lights line up with the tab bar.
-        w.toolbar = NSToolbar(identifier: "PulseNotchSettings")
-        w.toolbarStyle = .unified
         w.isReleasedWhenClosed = false
-        w.isMovableByWindowBackground = true
+        // Never "move by background": clicks on the tab bar, cards and the search dimmer were taken as
+        // window drags. The window moves by its top edge, like any title bar.
+        w.isMovableByWindowBackground = false
         w.backgroundColor = NSColor(red: 0.04, green: 0.04, blue: 0.043, alpha: 1)
         w.appearance = NSAppearance(named: .darkAqua)
         w.contentMinSize = NSSize(width: 760, height: 540)
@@ -55,7 +54,25 @@ public final class SettingsWindowController: NSObject, NSWindowDelegate {
         w.contentView = NSHostingView(rootView: Self.rootView(store: store, model: model, context: context))
         if !w.setFrameUsingName("PulseNotchSettingsV2") { w.center() }
         window = w
+        placeTrafficLights()
     }
+
+    /// Lowers the traffic lights a little so they sit level with the tab bar (Figma Settings v2).
+    /// They stay inside their own title-bar strip, so they keep working. macOS puts them back on
+    /// resize, so this runs again then.
+    private func placeTrafficLights() {
+        guard let w = window else { return }
+        let kinds: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
+        for (i, kind) in kinds.enumerated() {
+            guard let b = w.standardWindowButton(kind), let strip = b.superview else { continue }
+            let y = strip.isFlipped ? 8 : strip.bounds.height - 8 - b.frame.height
+            b.setFrameOrigin(NSPoint(x: 16 + CGFloat(i) * 20, y: max(0, y)))
+        }
+    }
+
+    public func windowDidResize(_ notification: Notification) { placeTrafficLights() }
+    public func windowDidBecomeKey(_ notification: Notification) { placeTrafficLights() }
+    public func windowDidExitFullScreen(_ notification: Notification) { placeTrafficLights() }
 
     public func windowWillClose(_ notification: Notification) {
         context.setShortcutsSuspended(false)
@@ -72,13 +89,14 @@ struct SettingsRootView: View {
     var body: some View {
         ZStack(alignment: .top) {
             backdrop
-            VStack(spacing: 0) {
-                TitleBar().frame(height: 52)
-                content
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-            .blur(radius: model.searchOpen ? 6 : 0)
-            .allowsHitTesting(!model.searchOpen)
+            // The title bar is a top safe-area inset, not a sibling above the page: a SwiftUI ScrollView
+            // on macOS stretches its scroll view under the title bar, and a plain sibling there never
+            // got the clicks (the tabs looked right but did nothing).
+            content
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .safeAreaInset(edge: .top, spacing: 0) { TitleBar().frame(height: 46) }
+                .blur(radius: model.searchOpen ? 6 : 0)
+                .allowsHitTesting(!model.searchOpen)
 
             if model.searchOpen {
                 Color.black.opacity(0.45).ignoresSafeArea()
@@ -140,6 +158,7 @@ struct SettingsRootView: View {
 
 // MARK: Title bar
 
+
 /// Traffic lights (drawn by macOS) · notch-style tab bar · search.
 struct TitleBar: View {
     @Environment(SettingsModel.self) private var model
@@ -161,7 +180,7 @@ struct TitleBar: View {
             }
             .padding(.horizontal, 16)
         }
-        .padding(.top, 4)
+        .padding(.top, 2)
     }
 }
 

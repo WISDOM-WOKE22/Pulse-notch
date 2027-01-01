@@ -180,6 +180,15 @@ public struct Activity: Identifiable, Codable, Sendable, Equatable {
         return true
     }
 
+    /// Charging stays up until the Mac is unplugged, so it announces itself for a moment and then
+    /// makes room for everything else that's live (LIVE_ACTIVITIES L07). nil = never steps aside.
+    public var stepsAsideAt: Date? {
+        guard category == .batteryAndHUDs, lifetime == .persistent else { return nil }
+        return startedAt.addingTimeInterval(5)
+    }
+
+    public func stepsAside(at now: Date) -> Bool { stepsAsideAt.map { now >= $0 } ?? false }
+
     public func isExpired(at now: Date) -> Bool {
         if let end = expiresAt { return now >= end }
         return false

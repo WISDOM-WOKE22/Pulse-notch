@@ -2,6 +2,20 @@ import SwiftUI
 import PNCore
 import PNDesign
 
+/// What a hover shows below the notch before the island is opened. Made by the app.
+@MainActor
+public struct IslandStrip {
+    /// False: a hover opens the island straight away, as there's nothing to put in the strip.
+    public var isAvailable: () -> Bool
+    public var content: () -> AnyView
+    /// A click that no part of the strip handled.
+    public var open: () -> Void
+
+    public init(isAvailable: @escaping () -> Bool, content: @escaping () -> AnyView, open: @escaping () -> Void) {
+        self.isAvailable = isAvailable; self.content = content; self.open = open
+    }
+}
+
 /// State shared by the islands on every display: modules, renderers, the open tab.
 @MainActor
 @Observable
@@ -10,11 +24,18 @@ public final class IslandShared {
     public var selectedModuleID = "home"
     /// Last module the user opened, so re-opening lands there (F30).
     public var lastModuleID: String?
+    public var strip: IslandStrip?
     @ObservationIgnored public let renderers = RendererRegistry()
     // Appearance, from settings.
     public var motion = PNMotion()
     public var textScale: CGFloat = 1
     public var style: IslandStyle = .black
+    /// Look › Accent colour: the Tinted style's glow. nil = follow macOS (Multicolour).
+    public var accent: Color?
+    /// Look › Fine-tune › Corner roundness, 0…1 (0.62 = the designed radii).
+    public var roundness: CGFloat = 0.62
+    /// Look › Size.
+    public var dimensions = IslandSize.standard.preset!
     public var shadow = true
     public var attentionGlow = true
     public var showIdlePill = false
@@ -23,7 +44,7 @@ public final class IslandShared {
     /// Keyboard Mode (F27) is on: the panel is key and controls show keycaps.
     public var keyboardMode = false
     @ObservationIgnored public var requestKeyboard: (@MainActor () -> Void)?
-    /// The second activity in the right wing was clicked (opens the island on that activity's module).
+    /// The second activity's bubble was clicked (opens the island on that activity's module).
     @ObservationIgnored public var onBubbleTap: (@MainActor (Activity) -> Void)?
     /// The island opened on an activity's own module (hover or click on it): lets the module
     /// focus that item, e.g. the Agents tab shows the session in the wing.
@@ -44,6 +65,8 @@ public final class IslandShared {
         return tabModules.contains { $0.id == id } ? id : "home"
     }
 
+    /// Modules with a tile on Home right now.
+    public var homeModules: [IslandModule] { modules.filter { $0.homeTile != nil && $0.showsOnHome() } }
     public var tabModules: [IslandModule] { modules.filter(\.showsInTabBar) }
     public var selectedModule: IslandModule? { tabModules.first { $0.id == selectedModuleID } ?? tabModules.first }
 
@@ -94,13 +117,18 @@ public final class IslandViewModel {
 
     /// The layout with the open module's height applied.
     public var effectiveLayout: IslandLayout {
-        var l = layout
-        l.expandedHeight = min(IslandLayout.maxExpandedHeight, shared.selectedModule?.preferredHeight ?? l.expandedHeight)
-        return l
+        layout.sized(shared.dimensions, moduleHeight: shared.selectedModule?.currentHeight ?? layout.expandedHeight)
     }
 
     public func presentation(_ store: NotchStateStore) -> IslandPresentation {
         isActiveDisplay ? store.presentation : store.basePresentation
+    }
+
+    /// The second ongoing activity, in its own bubble right of the compact island (Split Island).
+    /// Banners and the open island tuck it away. It has no text, so Presenting mode keeps it.
+    public func companion(_ store: NotchStateStore) -> Activity? {
+        guard presentation(store) == .compact, !hiddenForFullScreen else { return nil }
+        return store.resolution.companion
     }
 
     /// Reduce Motion: no size pre-pulse; a brightness change instead (F23).
@@ -138,11 +166,12 @@ public struct IslandView: View {
 
     public var body: some View {
         let size = layout.shapeSize(for: presentation, prePulse: model.sizePrePulse)
-        let shape = IslandShape(bottomRadius: layout.bottomRadius(for: presentation), shoulderRadius: layout.shoulder)
+        let shape = IslandShape(bottomRadius: layout.bottomRadius(for: presentation, roundness: shared.roundness), shoulderRadius: layout.shoulder)
         VStack(spacing: IslandLayout.tabBarGap) {
             ZStack(alignment: .top) {
                 IslandSurface(shape: shape, expanded: presentation == .expanded, style: shared.style,
-                              reduceTransparency: shared.reduceTransparency)
+                              reduceTransparency: shared.reduceTransparency, accent: shared.accent ?? Color(nsColor: .controlAccentColor),
+                              tintStrength: presentation == .expanded ? 1 : presentation == .peek || presentation == .strip ? 0.6 : 0)
                 content
                     .padding(.horizontal, layout.shoulder)
                     .transition(.opacity)
@@ -150,7 +179,7 @@ public struct IslandView: View {
                     shape.fill(Color.white.opacity(0.06)) // Reduce Motion pre-pulse: brightness, not size
                 }
             }
-            .frame(width: size.width, height: size.height)
+            .frame(width: size.width, height: size.height, alignment: .top)
             .clipShape(shape)
             // Unequal wings: the notch stays behind the gap between them.
             .offset(x: layout.horizontalShift(for: presentation))
@@ -177,9 +206,12 @@ public struct IslandView: View {
         }
         .opacity(hidden ? 0 : 1)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(alignment: .top) { bubble } // behind the island, so it splits off from it
         .padding(.top, layout.kind == .pill ? IslandLayout.pillTopInset : 0)
-        .animation(presentation == .expanded ? shared.motion.expand : shared.motion.collapse, value: presentation)
+        .animation(presentation == .expanded || presentation == .strip ? shared.motion.expand : shared.motion.collapse, value: presentation)
         .animation(shared.motion.expand, value: shared.selectedModuleID)
+        .animation(shared.motion.expand, value: shared.dimensions)
+        .animation(shared.motion.expand, value: layout.expandedHeight)
         .animation(shared.motion.prePulse, value: model.prePulse)
         .animation(shared.motion.swap, value: store.resolution.peekOwner?.id)
         .animation(shared.motion.swap, value: companion?.id)
@@ -192,11 +224,37 @@ public struct IslandView: View {
         .accessibilityLabel("PulseNotch")
     }
 
-    /// The second ongoing activity: in the compact island's right wing (LIVE_ACTIVITIES.md §3.1: left
-    /// wing = highest priority, right wing = second), never a separate bubble, never while presenting.
-    private var companion: Activity? {
-        guard presentation == .compact, !model.hiddenForFullScreen, !store.isPresenting else { return nil }
-        return store.resolution.companion
+    private var companion: Activity? { model.companion(store) }
+
+    /// Split Island: the second activity's glyph on its own piece of island, beside the first.
+    @ViewBuilder private var bubble: some View {
+        let size = layout.bubbleSize
+        let shape = RoundedRectangle(cornerRadius: IslandLayout.bubbleRadius, style: .continuous)
+        ZStack {
+            if let companion {
+                ZStack {
+                    shape.fill(PN.Palette.island)
+                    if shared.increaseContrast { shape.stroke(Color.white.opacity(0.35), lineWidth: 1) }
+                    shared.renderers.renderer(for: companion)
+                        .bubbleView(companion, RenderContext(groupCount: 1, redacted: store.isPresenting) { _ in })
+                        .id(companion.id)
+                        .transition(shared.motion.glyphSwap)
+                }
+                .frame(width: size.width, height: size.height)
+                .contentShape(shape)
+                .onTapGesture { [shared] in shared.onBubbleTap?(companion) }
+                .accessibilityElement(children: .ignore)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityLabel(store.isPresenting ? Redaction.title(for: companion)
+                                    : [companion.content.title, companion.content.subtitle].compactMap { $0 }.joined(separator: ", "))
+                .accessibilityHint("Opens it in the island")
+                .transition(shared.motion.allowsScale
+                            ? .modifier(active: Reveal(dx: -(size.width + IslandLayout.bubbleGap + layout.shoulder), scale: 0.6, opacity: 0), identity: Reveal())
+                            : .opacity)
+            }
+        }
+        .frame(width: size.width, height: size.height)
+        .offset(x: layout.bubbleCenterX(prePulse: model.sizePrePulse), y: (layout.notchSize.height - size.height) / 2)
     }
 
     private var context: RenderContext {
@@ -213,9 +271,7 @@ public struct IslandView: View {
         case .compact:
             if let owner = store.resolution.peekOwner {
                 Wings(activity: owner, renderer: shared.renderers.renderer(for: owner), context: context, layout: layout,
-                      motion: shared.motion, companion: companion.map { ($0, shared.renderers.renderer(for: $0)) }) { [shared] activity in
-                    shared.onBubbleTap?(activity)
-                }
+                      motion: shared.motion)
                     .transition(shared.motion.allowsScale
                                 ? .modifier(active: WingsReveal(progress: 0), identity: WingsReveal(progress: 1))
                                 : .opacity)
@@ -233,8 +289,27 @@ public struct IslandView: View {
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(store.isPresenting ? Redaction.title(for: owner) : owner.content.title)
             }
+        case .strip:
+            let scale = layout.stripScale
+            let size = layout.shapeSize(for: .strip)
+            VStack(spacing: 0) {
+                Color.clear.frame(height: layout.notchBand)
+                shared.strip?.content()
+                    .frame(width: IslandLayout.stripDesignWidth - 40, height: 40)
+                    .scaleEffect(scale)
+                    .frame(width: size.width - 2 * layout.shoulder, height: layout.stripContentHeight)
+            }
+            .transition(shared.motion.peekContent)
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Now playing and AI usage")
         case .expanded:
-            ExpandedContent(store: store, shared: shared, layout: layout)
+            // Laid out at full size and drawn smaller (or larger), so every size is the same design.
+            let scale = layout.contentScale
+            let width = layout.shapeSize(for: .expanded).width - 2 * layout.shoulder
+            ExpandedContent(store: store, shared: shared, layout: layout.unscaledContent)
+                .frame(width: width / scale, height: layout.expandedHeight / scale)
+                .scaleEffect(scale, anchor: .top)
+                .frame(width: width, height: layout.expandedHeight, alignment: .top)
                 .transition(shared.motion.settle)
         }
     }
@@ -247,6 +322,9 @@ struct IslandSurface: View {
     let expanded: Bool
     let style: IslandStyle
     let reduceTransparency: Bool
+    var accent: Color = .accentColor
+    /// How much of the Tinted glow shows: none while compact (it sits beside the camera), more when open.
+    var tintStrength: CGFloat = 1
 
     var body: some View {
         ZStack {
@@ -259,6 +337,12 @@ struct IslandSurface: View {
                 shape.fill(PN.Palette.island)
                 if expanded && !reduceTransparency {
                     shape.fill(LinearGradient(colors: [.clear, PN.Palette.graphite.opacity(0.55)], startPoint: .top, endPoint: .bottom))
+                }
+                // Tinted: black at the camera, a hint of the accent towards the bottom edge.
+                if style == .tinted && tintStrength > 0 {
+                    shape.fill(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .clear, location: 0.25),
+                                                      .init(color: accent.opacity(0.34 * tintStrength), location: 1)],
+                                              startPoint: .top, endPoint: .bottom))
                 }
             }
         }
@@ -309,16 +393,13 @@ extension EnvironmentValues {
     @Entry var wingReveal: CGFloat = 1
 }
 
-/// Left wing / notch gap / right wing. With a second activity, the left wing shows the first one
-/// and the right wing the second one's glyph (click it to open its module).
+/// Left wing / notch gap / right wing.
 struct Wings: View {
     let activity: Activity
     let renderer: ActivityRenderer
     let context: RenderContext
     let layout: IslandLayout
     let motion: PNMotion
-    var companion: (activity: Activity, renderer: ActivityRenderer)?
-    var onCompanionTap: (Activity) -> Void = { _ in }
     @Environment(\.wingReveal) private var reveal
 
     private func side(_ sign: CGFloat, width: CGFloat) -> Reveal {
@@ -339,28 +420,15 @@ struct Wings: View {
             .modifier(side(1, width: layout.leadingWing))
             Spacer(minLength: layout.notchSize.width)
             ZStack {
-                if let companion {
-                    companion.renderer.bubbleView(companion.activity, RenderContext(groupCount: 1, redacted: context.redacted) { _ in })
-                        .id(companion.activity.id)
-                        .transition(motion.glyphSwap)
-                        .contentShape(Rectangle())
-                        .onTapGesture { onCompanionTap(companion.activity) }
-                        .accessibilityAddTraits(.isButton)
-                        .accessibilityLabel(context.redacted ? Redaction.title(for: companion.activity)
-                                            : [companion.activity.content.title, companion.activity.content.subtitle].compactMap { $0 }.joined(separator: ", "))
-                        .accessibilityHint("Opens it in the island")
-                } else {
-                    renderer.trailing(activity, context)
-                        .id(activity.id)
-                        .transition(motion.wing(towardCenter: -layout.trailingWing * 0.7))
-                }
+                renderer.trailing(activity, context)
+                    .id(activity.id)
+                    .transition(motion.wing(towardCenter: -layout.trailingWing * 0.7))
             }
             .frame(width: layout.trailingWing)
             .modifier(side(-1, width: layout.trailingWing))
         }
         .frame(maxHeight: .infinity)
-        // With a second activity, its wing stays its own element (a button); otherwise one label.
-        .accessibilityElement(children: companion == nil ? .ignore : .contain)
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel(context.redacted ? Redaction.title(for: activity)
                             : [activity.content.title, activity.content.subtitle, activity.content.trailing].compactMap { $0 }.joined(separator: ", "))
     }
@@ -497,14 +565,14 @@ public struct HomeView: View {
     }
 
     public var body: some View {
-        let tiles = shared.modules.filter { $0.homeTile != nil }
+        let tiles = shared.homeModules
         if tiles.isEmpty {
             ModuleEmptyState(symbol: "house", title: "All quiet", message: "Activities from your agents, music and devices show up here.")
         } else {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: PN.Space.sm), count: min(3, tiles.count)),
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: PN.Space.sm), count: tiles.count == 4 ? 2 : min(3, tiles.count)),
                       spacing: PN.Space.sm) {
                 ForEach(tiles) { m in
-                    Button { shared.select(m.id) } label: { m.homeTile!().frame(height: 96) }
+                    Button { if let tap = m.onTileTap { tap() } else { shared.select(m.id) } } label: { m.homeTile!().frame(height: 96) }
                         .buttonStyle(.plain)
                 }
             }

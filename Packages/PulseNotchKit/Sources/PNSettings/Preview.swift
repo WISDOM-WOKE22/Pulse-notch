@@ -46,6 +46,27 @@ extension IslandStyle {
     }
 }
 
+extension IslandSize {
+    var title: String {
+        switch self {
+        case .minimal: "Minimal"
+        case .compact: "Compact"
+        case .standard: "Standard"
+        case .large: "Large"
+        case .custom: "Custom"
+        }
+    }
+    var blurb: String {
+        switch self {
+        case .minimal: "Small and tidy"
+        case .compact: "A little smaller"
+        case .standard: "As designed"
+        case .large: "Easier to read"
+        case .custom: "Your own size"
+        }
+    }
+}
+
 extension MotionStyle {
     var title: String { switch self { case .lively: "Lively"; case .calm: "Calm"; case .minimal: "Minimal" } }
     var blurb: String {
@@ -129,8 +150,11 @@ struct LiveIslandPreview: View {
         let size = store[Settings.islandSize]
         let roundness = store[Settings.cornerRoundness]
         let scale = store[Settings.textScale]
-        let width: CGFloat = switch size { case .compact: 360; case .standard: 420; case .large: 480 }
-        let shape = IslandShape(shoulder: 10, radius: 10 + 20 * roundness)
+        let dimensions = store.islandDimensions
+        let width = dimensions.width * 420 / 632
+        let zoom = dimensions.contentScale
+        let bodyHeight = 72 * dimensions.height
+        let shape = IslandShape(shoulder: 10, radius: (10 + 20 * roundness) * min(1, zoom))
         ZStack(alignment: .top) {
             RoundedRectangle(cornerRadius: 12, style: .continuous).fill(NC.desktop)
             HStack(spacing: 12) {
@@ -145,11 +169,12 @@ struct LiveIslandPreview: View {
                 LogoTile(asset: "logo-claude-code", size: 28)
                 Circle().fill(PN.Palette.running).frame(width: 7, height: 7)
             }
-            .padding(.horizontal, 24).padding(.top, 12).padding(.bottom, 14)
-            .frame(width: pop ? width + 14 : width)
+            .padding(.horizontal, 24)
+            .frame(width: width / zoom).scaleEffect(zoom)
+            .frame(width: pop ? width + 14 : width, height: bodyHeight)
             .background(IslandFill(style: style, accent: accent, shape: shape)
                 .shadow(color: .black.opacity(store[Settings.islandShadow] ? 0.45 : 0), radius: 14, y: 6))
-            .animation(.spring(response: 0.38, dampingFraction: 0.82), value: size)
+            .animation(.spring(response: 0.38, dampingFraction: 0.82), value: dimensions)
             .animation(.spring(response: 0.38, dampingFraction: 0.82), value: roundness)
         }
         .frame(height: height)
@@ -163,6 +188,31 @@ struct LiveIslandPreview: View {
         }
         .accessibilityElement()
         .accessibilityLabel("Preview of the island: \(style.title), \(size.rawValue)")
+    }
+}
+
+/// Size cards: the open island on a little screen, all four to the same scale.
+struct SizeThumb: View {
+    let dimensions: IslandDimensions
+
+    var body: some View {
+        let width = dimensions.width * 0.15, height = 50 * dimensions.height * dimensions.height
+        ZStack(alignment: .top) {
+            NC.desktop
+            IslandShape(shoulder: 4, radius: 9).fill(.black)
+                .frame(width: width, height: height)
+                .overlay {
+                    HStack(spacing: 5) {
+                        DemoArt(size: height * 0.42)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Capsule().fill(.white.opacity(0.85)).frame(width: width * 0.34, height: 3)
+                            Capsule().fill(.white.opacity(0.35)).frame(width: width * 0.22, height: 3)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, width * 0.14)
+                }
+        }
     }
 }
 

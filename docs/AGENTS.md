@@ -415,6 +415,11 @@ Claude `Stop` payloads can include background tasks; these show as a muted line 
 | Cursor | `preCompact.context_usage_percent` | Context % only | — |
 | Others | API `usage` object from custom agents | as sent | as sent |
 
+**Today's tokens and spend:** counted from the logs the agents keep themselves: Claude Code `~/.claude/projects/**/*.jsonl` (`message.usage`, once per `message.id` + `requestId`) and Codex `~/.codex/sessions/**/rollout-*.jsonl` (differences of `total_token_usage`). Only files changed today are read, and after the first time only what was added. Of each line only the token counts, model and time are used; totals stay in memory and start again at local midnight. On by default; Settings › Agents › Usage turns it off.
+- **Tokens** = new input + cache writes + output. Cache reads are left out of the count (an agent re-reads the whole conversation on every step) but are included in the cost.
+- **Spend** is an estimate at public API list prices (`TokenPrices.swift`, with the date they were checked). A subscription isn't billed per token, so it's always shown with "≈". A model without a known price adds tokens but no cost, and the total gets a "+".
+- **Where:** the hover strip (Figma 27–29), Agents › Usage (30 one agent, 31 several), the Home tile (32). An agent that reports no limit has a ring without an arc and "No limit reported".
+
 **Statusline relay (Claude Code):** PulseNotch can install a statusline command that forwards the JSON to the socket *and then calls the user's existing statusline command* (chained), so the user's terminal status line is unchanged. Opt-in, with a diff preview.
 
 ---
@@ -509,6 +514,9 @@ Removing an agent restores the exact pre-install bytes (acceptance test: byte-id
 | 19 | Several sessions · switcher + queue `1 of 2` | §8.5, §10 |
 | 20 | Plan progress `3 of 7` + sub-agents | §6.4, §11.1 |
 | 21 | All sessions · Needs you / Running / Completed | §10 |
+| 27–29 | Hover strip: Claude only, song + Claude, song + several agents | §12 |
+| 30–31 | Usage: one agent, several agents | §12 |
+| 32 | Home · Usage today tile | §12 |
 | 22–26 | Live peeks: running, 2 need you, question, 3 finished, failed | §7.1–7.3 |
 
 ## 19. Sources (checked 31 Dec 2026)

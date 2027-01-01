@@ -18,7 +18,7 @@ struct SettingsTests {
         #expect(s[Settings.hoverDelayMs] == 150)
         #expect(s[Settings.closeDelayMs] == 400)
         #expect(s[Settings.islandStyle] == .black)
-        #expect(s[Settings.islandSize].expandedWidth == 632)
+        #expect(s.islandDimensions.width == 632)
         #expect(s[Settings.decisionTimeoutSeconds] == 60)
         #expect(s[Settings.batteryLowPercent] == 20)
         #expect(s[Settings.batteryCriticalPercent] == 10)

@@ -13,6 +13,13 @@ extension AppDelegate {
         supervisor.register(commands)
         supervisor.setEnabled(true, serviceID: commands.id)
         agentHub.onCommandMessage = { [unowned self] msg in commands.ingest(msg) }
+        agents.countsDailyUsage = settings[Settings.dailyUsage]
+        agents.limitsConnected = installer().isStatuslineInstalled()
+        agents.connectLimits = { [weak self] in self?.confirmClaudeLimits(install: true) }
+        let counting = settings.changes(of: Settings.dailyUsage)
+        settingsTasks.append(Task { @MainActor [weak self] in
+            for await on in counting { self?.agents.countsDailyUsage = on }
+        })
         supervisor.register(agents)
         supervisor.setEnabled(true, serviceID: agents.id)
         // Hovering or clicking an agent in the island opens Agents on that session's live progress.
@@ -71,14 +78,7 @@ extension AppDelegate {
             alert.messageText = install ? "Install PulseNotch hooks for \(target.displayName)?" : "Remove PulseNotch hooks from \(target.displayName)?"
             alert.informativeText = "PulseNotch will \(plan.after == nil ? "delete" : "write") \(HomePath.shorten(plan.url.path)). A backup of the current file is kept. Lines marked + are added, − removed."
                 + (target == .codex && install ? "\n\nCodex asks you to review new hooks once with /hooks." : "")
-            let text = NSTextView(frame: NSRect(x: 0, y: 0, width: 560, height: 300))
-            text.string = plan.diff
-            text.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
-            text.isEditable = false
-            let scroll = NSScrollView(frame: text.frame)
-            scroll.documentView = text
-            scroll.hasVerticalScroller = true
-            alert.accessoryView = scroll
+            alert.accessoryView = Self.diffView(plan.diff)
             alert.addButton(withTitle: install ? "Install" : "Remove")
             alert.addButton(withTitle: "Cancel")
             NSApp.activate()
@@ -89,6 +89,74 @@ extension AppDelegate {
             info("Couldn't change \(target.displayName) hooks", error.localizedDescription)
         }
     }
+
+    /// Claude Code hands its usage limits only to its status line, so PulseNotch adds itself there and
+    /// then runs whatever status line the user already had (AGENTS.md §12). Shows the exact change first.
+    func confirmClaudeLimits(install: Bool) {
+        do {
+            if install { try linkHookBinary() }
+            let inst = installer()
+            let plan = install ? try inst.planStatuslineInstall() : try inst.planStatuslineUninstall()
+            guard plan.changes else {
+                agents.limitsConnected = inst.isStatuslineInstalled()
+                return
+            }
+            let alert = NSAlert()
+            alert.messageText = install ? "Show Claude Code's limits in the notch?" : "Stop reading Claude Code's limits?"
+            alert.informativeText = "PulseNotch will change the status line in \(HomePath.shorten(plan.url.path)). "
+                + (plan.chainedCommand != nil ? "Your own status line keeps working. " : "")
+                + "A backup of the current file is kept. Lines marked + are added, − removed."
+            alert.accessoryView = Self.diffView(plan.diff)
+            alert.addButton(withTitle: install ? "Show limits" : "Remove")
+            alert.addButton(withTitle: "Cancel")
+            NSApp.activate()
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+            try inst.applyStatusline(plan, isInstall: install)
+            agents.limitsConnected = inst.isStatuslineInstalled()
+        } catch {
+            info("Couldn't change Claude Code's status line", error.localizedDescription)
+        }
+    }
+
+    private static func diffView(_ diff: String) -> NSView {
+        let text = NSTextView(frame: NSRect(x: 0, y: 0, width: 560, height: 300))
+        text.string = diff
+        text.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
+        text.isEditable = false
+        let scroll = NSScrollView(frame: text.frame)
+        scroll.documentView = text
+        scroll.hasVerticalScroller = true
+        return scroll
+    }
+
+    #if DEBUG
+    /// pulsenotch://demo/usage/one|two|three|low|none: invented numbers, for comparing with Figma 27–32.
+    func demoUsage(_ which: String) {
+        let hour = Calendar.current.component(.hour, from: Date())
+        func day(_ shape: [Int], cost: Double) -> AgentDay {
+            var d = AgentDay()
+            for (i, n) in shape.enumerated() where hour - shape.count + 1 + i >= 0 { d.tokensByHour[hour - shape.count + 1 + i] = n * 1000 }
+            d.cost = cost
+            d.pricedTokens = d.tokens
+            return d
+        }
+        let all: [(AgentKind, AgentDay, UsageSample?)] = [
+            (.claudeCode, day([180, 430, 620, 355, 60, 530, 715, 310], cost: 8.42),
+             UsageSample(fiveHourUsed: which == "low" ? 88 : 38, fiveHourResetsAt: Date().addingTimeInterval(8400), weekUsed: 29, weekResetsAt: Date().addingTimeInterval(260_000))),
+            (.codex, day([0, 110, 230, 70, 0, 300, 300, 90], cost: 2.96),
+             UsageSample(fiveHourUsed: 84, fiveHourResetsAt: Date().addingTimeInterval(5000))),
+            (.gemini, day([0, 0, 80, 200, 0, 60, 160, 0], cost: 0.62), nil),
+        ]
+        let shown = all.prefix(["two": 2, "three": 3, "none": 0][which] ?? 1)
+        agents.showUsage(DailyUsage(agents: Dictionary(uniqueKeysWithValues: shown.map { ($0.0, $0.1) })))
+        for (kind, _, sample) in shown {
+            guard let sample else { continue }
+            var e = NormalizedEvent(sessionKey: "\(kind.wire):demo-usage", agent: kind, kind: .usageUpdated, at: Date(), env: HookEnv())
+            e.usage = sample
+            agentHub.store.apply(e)
+        }
+    }
+    #endif
 
     /// ~/.local/bin/pulsenotch-hook → the bundled binary (a symlink, so app updates carry over).
     func linkHookBinary() throws {

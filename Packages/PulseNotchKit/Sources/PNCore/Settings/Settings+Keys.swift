@@ -14,17 +14,18 @@ public enum AccentChoice: String, SettingValue, CaseIterable {
 }
 public enum WindowAppearance: String, SettingValue, CaseIterable { case auto, light, dark }
 public enum IslandSize: String, SettingValue, CaseIterable {
-    case compact, standard, large
-    /// Expanded width in points (SETTINGS S02).
-    public var expandedWidth: Double {
-        switch self { case .compact: 560; case .standard: 632; case .large: 720 }
-    }
+    /// See IslandDimensions for the sizes. Custom = the width and height sliders.
+    case minimal, compact, standard, large, custom
 }
 public enum MotionStyle: String, SettingValue, CaseIterable { case lively, calm, minimal }
+/// What resting the pointer on the island shows.
+public enum HoverShows: String, SettingValue, CaseIterable { case strip, island }
 public enum OpenTrigger: String, SettingValue, CaseIterable { case hover, click }
 public enum PeekDuration: String, SettingValue, CaseIterable {
     case short, normal, long
     public var seconds: Double { switch self { case .short: 2; case .normal: 4; case .long: 6 } }
+    /// How much every peek's own length is stretched (NotchStateStore.peekScale).
+    public var scale: Double { switch self { case .short: 0.6; case .normal: 1; case .long: 1.6 } }
 }
 public enum ActivityMode: String, SettingValue, CaseIterable { case peek, silent, off }
 public enum AgentMode: String, SettingValue, CaseIterable { case off, observe, decide }
@@ -70,6 +71,9 @@ public enum Settings {
     public static let accent = SettingKey("appearance.accent", default: AccentChoice.multicolor)
     public static let windowAppearance = SettingKey("appearance.window", default: WindowAppearance.auto)
     public static let islandSize = SettingKey("appearance.size", default: IslandSize.standard)
+    /// Custom size only: open width in points, and height as a factor of each module's own height.
+    public static let islandWidth = SettingKey("appearance.width", default: 632.0)
+    public static let islandHeight = SettingKey("appearance.height", default: 1.0)
     public static let cornerRoundness = SettingKey("appearance.cornerRoundness", default: 0.62)
     public static let textScale = SettingKey("appearance.textScale", default: 1.0)
     public static let albumArtGlow = SettingKey("appearance.albumArtGlow", default: true)
@@ -81,6 +85,7 @@ public enum Settings {
 
     // S03 Interaction
     public static let openTrigger = SettingKey("interaction.openTrigger", default: OpenTrigger.hover)
+    public static let hoverShows = SettingKey("interaction.hoverShows", default: HoverShows.strip)
     public static let hoverDelayMs = SettingKey("interaction.hoverDelayMs", default: 150)
     public static let closeDelayMs = SettingKey("interaction.closeDelayMs", default: 400)
     public static let hoverPrePulse = SettingKey("interaction.hoverPrePulse", default: true)
@@ -91,6 +96,7 @@ public enum Settings {
     public static let scrollForVolume = SettingKey("interaction.scrollForVolume", default: false)
     public static let haptics = SettingKey("interaction.haptics", default: false)
     /// AGENTS.md §9 rung 4: type replies into the agent's terminal (tmux / iTerm2 / Terminal). Off by default.
+    public static let dailyUsage = SettingKey("agents.dailyUsage", default: true)
     public static let typeRepliesInTerminal = SettingKey("agents.typeReplies", default: false)
     /// F3.4 local HTTP API on 127.0.0.1 (bearer token). Off by default.
     public static let localHTTPAPI = SettingKey("agents.httpAPI", default: false)
@@ -99,9 +105,9 @@ public enum Settings {
 
     // S04 Activities
     public static let disabledCategories = SettingKey("activities.disabledCategories", default: [ActivityCategory]())
-    /// A second ongoing activity in the compact island's right wing (on by default). The key keeps its old name.
+    /// A second ongoing activity in a bubble right of the compact island (on by default).
     public static let companionBubble = SettingKey("activities.companionBubble", default: true)
-    /// Music goes to the right wing when another ongoing activity is live (on by default).
+    /// Music goes to the bubble when another ongoing activity is live (on by default).
     public static let preferMusicInBubble = SettingKey("activities.preferMusicInBubble", default: true)
     public static let priorityOrder = SettingKey("activities.priorityOrder", default: PriorityOrder.default.reorderable)
     public static let peekDuration = SettingKey("activities.peekDuration", default: PeekDuration.normal)
@@ -153,7 +159,7 @@ public enum Settings {
     // S08 Calendar
     /// Calendar identifiers the user unticked (all calendars show by default).
     public static let hiddenCalendars = SettingKey("calendar.hidden", default: [String]())
-    public static let meetingLeadMinutes = SettingKey("calendar.leadMinutes", default: 10)
+    public static let meetingLeadMinutes = SettingKey("calendar.leadMinutes", default: 2)
     public static let meetingJoinButton = SettingKey("calendar.joinButton", default: true)
     public static let ignoreAllDay = SettingKey("calendar.ignoreAllDay", default: true)
     public static let ignoreDeclined = SettingKey("calendar.ignoreDeclined", default: true)
@@ -167,6 +173,8 @@ public enum Settings {
     /// F4: hide the macOS volume/brightness HUD (needs Accessibility). Off by default.
     public static let suppressSystemHUD = SettingKey("huds.suppressSystemHUD", default: false)
     public static let batteryVisibility = SettingKey("battery.visibility", default: BatteryVisibility.whenLow)
+    /// Charging stays in the notch (or the bubble) until the Mac is unplugged.
+    public static let keepCharging = SettingKey("battery.keepCharging", default: true)
     public static let batteryShowPercent = SettingKey("battery.showPercent", default: true)
     public static let chargingAnimation = SettingKey("battery.chargingAnimation", default: true)
     public static let showDeviceBatteries = SettingKey("battery.showDevices", default: true)
@@ -217,12 +225,12 @@ public enum Settings {
         .init(launchAtLogin), .init(showMenuBarIcon), .init(autoUpdate), .init(display),
         .init(noNotchBehavior), .init(hideInFullScreen), .init(alwaysShowPill), .init(hugCameraIsland), .init(pausedUntil),
         .init(presenting),
-        .init(islandStyle), .init(accent), .init(windowAppearance), .init(islandSize),
+        .init(islandStyle), .init(accent), .init(windowAppearance), .init(islandSize), .init(islandWidth), .init(islandHeight),
         .init(cornerRoundness), .init(textScale), .init(albumArtGlow), .init(attentionEdgeGlow),
         .init(islandShadow), .init(motionStyle), .init(animationSpeed), .init(followReduceMotion),
-        .init(openTrigger), .init(hoverDelayMs), .init(closeDelayMs), .init(hoverPrePulse),
+        .init(openTrigger), .init(hoverShows), .init(hoverDelayMs), .init(closeDelayMs), .init(hoverPrePulse),
         .init(openPeekOnHover), .init(swipeToOpenClose), .init(swipeToSkipTracks),
-        .init(twoFingerQuickMenu), .init(scrollForVolume), .init(haptics), .init(typeRepliesInTerminal), .init(localHTTPAPI), .init(holdToConfirmRisky),
+        .init(twoFingerQuickMenu), .init(scrollForVolume), .init(haptics), .init(typeRepliesInTerminal), .init(dailyUsage), .init(localHTTPAPI), .init(holdToConfirmRisky),
         .init(escClosesIsland),
         .init(disabledCategories), .init(priorityOrder), .init(companionBubble), .init(preferMusicInBubble), .init(peekDuration),
         .init(keepFinishedHours), .init(mergeFinishes),
@@ -233,7 +241,7 @@ public enum Settings {
         .init(agentModes), .init(decisionTimeoutSeconds), .init(denyWithReason), .init(liveStepLine),
         .init(usageRings), .init(planProgressRing),
         .init(volumeHUD), .init(brightnessHUD), .init(keyboardBacklightHUD), .init(hudStyle), .init(suppressSystemHUD),
-        .init(batteryVisibility), .init(batteryShowPercent), .init(chargingAnimation),
+        .init(batteryVisibility), .init(keepCharging), .init(batteryShowPercent), .init(chargingAnimation),
         .init(quietWhenFrontmost), .init(respectFocus), .init(remindAfterMinutes),
         .init(playSounds), .init(soundVolume),
         .init(lastUpdateCheck), .init(livePlaySounds), .init(liveOverFullScreen), .init(liveRespectFocus),

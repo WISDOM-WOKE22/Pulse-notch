@@ -1,4 +1,6 @@
 import Testing
+import Foundation
+import PNCore
 @testable import PNSystem
 
 @Suite("Battery event logic (F5)")
@@ -89,5 +91,57 @@ extension BatteryEvent {
         case .critical: "critical"
         case .clearAlerts: "clear"
         }
+    }
+}
+
+@MainActor
+@Suite("Charging stays until unplugged (L07)")
+struct ChargingStaysTests {
+    func snap(_ p: Int, plugged: Bool, charged: Bool = false) -> BatterySnapshot {
+        BatterySnapshot(percent: p, isCharging: plugged && !charged, isPluggedIn: plugged, isCharged: charged, minutesToFull: plugged && !charged ? 72 : nil)
+    }
+    func make() -> (BatteryService, NotchStateStore) {
+        let store = NotchStateStore(), service = BatteryService()
+        service.attach(store)
+        return (service, store)
+    }
+
+    @Test("Plugging in shows it, the level follows, unplugging takes it away")
+    func wholeCycle() {
+        let (b, store) = make()
+        b.handle(snap(60, plugged: false))
+        #expect(store.activities.isEmpty)
+        b.handle(snap(60, plugged: true))
+        #expect(store.activities[BatteryService.chargingID]?.content.subtitle == "Full in 1 h 12")
+        #expect(store.resolution.peekOwner?.id == BatteryService.chargingID && store.basePresentation == .compact)
+        b.handle(snap(61, plugged: true))
+        #expect(store.activities[BatteryService.chargingID]?.content.trailing == "61%")
+        b.handle(snap(100, plugged: true, charged: true))
+        #expect(store.activities[BatteryService.chargingID]?.content.title == "Charged")
+        #expect(store.activities[BatteryService.powerID]?.content.title == "Battery full")
+        #expect(store.resolution.companion == nil, "the full notice has no battery bubble beside it")
+        b.handle(snap(100, plugged: false))
+        #expect(store.activities[BatteryService.chargingID] == nil)
+        #expect(store.activities[BatteryService.powerID]?.content.title == "On Battery")
+    }
+
+    @Test("Already plugged in at launch: it takes its place without an announcement")
+    func launch() {
+        let (b, store) = make()
+        b.handle(snap(87, plugged: true))
+        #expect(store.activities[BatteryService.chargingID]?.stepsAside(at: Date()) == true)
+    }
+
+    @Test("Turned off: a 5 s glance, and switching it back on shows it at once")
+    func setting() {
+        let (b, store) = make()
+        b.keepsCharging = false
+        b.handle(snap(60, plugged: false)); b.handle(snap(60, plugged: true))
+        #expect(store.activities[BatteryService.chargingID] == nil)
+        #expect(store.activities[BatteryService.powerID]?.lifetime == .transient(seconds: 5))
+        b.keepsCharging = true
+        #expect(store.activities[BatteryService.chargingID] != nil)
+        b.visibility = .never
+        #expect(store.activities[BatteryService.chargingID] == nil)
     }
 }

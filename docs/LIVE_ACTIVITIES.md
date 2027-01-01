@@ -68,7 +68,7 @@ Agent, command and CI activities follow AGENTS.md and F16 and slot into the same
 
 ### 3.1 Arbitration rules (in addition to F2)
 - A peek of priority *p* interrupts any peek of priority > *p*; the interrupted one **requeues** if it still matters (battery low, AirDrop) or is dropped if stale (track changed).
-- Two compact activities share the wings: left wing = highest priority, right wing = second (e.g. charging bolt left, waveform right). A third shows as a dot.
+- Two compact activities at once (Split Island): the first keeps both wings; the second gets its own small bubble just right of the island, one glyph only (music = album cover). Click or hover it to open its module. Banners and the open island tuck it away. A third shows as a dot. Charging is announced for 5 s, then ranks after everything else: it keeps the island alone or beside music, takes the bubble beside an agent or a command, and is the dot when two others are live.
 - **Coalescing:** several device events within 1.5 s merge into one peek (*AirPods Pro + Magic Keyboard connected*). Track changes within 2 s show only the last track.
 - **Suppression:** no peeks in full-screen apps unless priority ≤ 2; no peeks while screen sharing (F12); presenter mode hides media and AirDrop names.
 

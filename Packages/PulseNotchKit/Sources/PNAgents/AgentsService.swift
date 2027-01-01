@@ -23,10 +23,35 @@ public final class AgentsService: NotchService {
     private var escalation: Task<Void, Never>?
     /// Haptic on escalation (F12); the app binds it to the alerts setting.
     public var hapticsEnabled = true
+    /// Controls › Alerts › Remind about unanswered requests: seconds before the second pulse; nil = never.
+    public var remindAfter: TimeInterval? = SmartAlerting.escalateAfter
     private var started = false
     /// CI runs after a session's `git push` (AGENTS.md §11.2, F16).
     public let ci = CIWatcher()
     private var codexUsage: CodexUsageWatcher?
+
+    /// Today's tokens and estimated cost per agent, from the agents' own logs (AGENTS.md §12).
+    /// nil while the count is off or the first read isn't done.
+    public private(set) var dailyUsage: DailyUsage? {
+        get { usageState.daily }
+        set { usageState.daily = newValue }
+    }
+    private let usageState = UsageState()
+    private var usageLogs: UsageLogWatcher?
+    /// Agents › Usage › Count today's tokens.
+    public var countsDailyUsage = true { didSet { if started, countsDailyUsage != oldValue { applyDailyUsage() } } }
+    /// Claude Code's limits come through its status line, which the user connects (with a diff preview).
+    public var limitsConnected: Bool {
+        get { usageState.limitsConnected }
+        set { usageState.limitsConnected = newValue }
+    }
+    public var connectLimits: (() -> Void)?
+
+    /// Observed by the strip, the Usage view and the Home tile.
+    @MainActor @Observable final class UsageState {
+        var daily: DailyUsage?
+        var limitsConnected = false
+    }
 
     public init(hub: AgentHub) {
         self.hub = hub
@@ -63,6 +88,7 @@ public final class AgentsService: NotchService {
         observe()
         sync()
         startCodexUsage()
+        if countsDailyUsage { applyDailyUsage() }
         escalation = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(15))
@@ -89,7 +115,49 @@ public final class AgentsService: NotchService {
         codexUsage = w
     }
 
+    private func applyDailyUsage() {
+        guard countsDailyUsage else {
+            usageLogs?.stop()
+            usageLogs = nil
+            dailyUsage = nil
+            return
+        }
+        guard usageLogs == nil else { return }
+        let w = UsageLogWatcher { [weak self] usage in
+            guard let self, self.countsDailyUsage else { return }
+            self.dailyUsage = usage
+        }
+        w.start()
+        usageLogs = w
+    }
+
+    /// Reads the logs now instead of at the next minute.
+    public func refreshUsage() { usageLogs?.refresh() }
+
+    /// Demo and tests: show these numbers instead of the logs'.
+    public func showUsage(_ usage: DailyUsage) {
+        usageLogs?.stop()
+        usageLogs = nil
+        dailyUsage = usage
+    }
+
+    public var usageOverview: UsageOverview {
+        UsageOverview(daily: dailyUsage, limits: store.latestUsage,
+                      sessions: Set(store.topLevel.filter { $0.state != .ended && $0.state != .stale }.map(\.agent)))
+    }
+
+    static let maxUsageRows = 5
+    /// Height of the open island while the Usage view shows (Figma 30, 31).
+    public var usageHeight: CGFloat {
+        let n = usageOverview.rows.count
+        return n < 2 ? 246 : 176 + 36 * CGFloat(min(n, Self.maxUsageRows))
+    }
+
+    func canConnectLimits(_ agent: AgentKind) -> Bool { agent == .claudeCode && !limitsConnected && connectLimits != nil }
+
     public func stop() async {
+        usageLogs?.stop()
+        usageLogs = nil
         codexUsage?.stop()
         codexUsage = nil
         ci.stopAll()
@@ -170,15 +238,15 @@ public final class AgentsService: NotchService {
             }
         }
         if let run = runningActivity() { next[run.id] = run }
-        // A second running session no longer takes the right wing: the lead's own wing shows every
-        // running session, one spinner per provider (so music can keep the right wing).
+        // A second running session doesn't take the bubble: the lead's own wing shows every
+        // running session, one spinner per provider (so music can keep the bubble).
         // Keep finished peeks until they expire, even when the session moved on (so the peek completes).
         for (id, old) in published where next[id] == nil && old.kind == .completed && !old.isExpired(at: now) && id.hasPrefix("agents.done.") {
             next[id] = old
         }
         for (id, _) in published where next[id] == nil { sink?.remove(id: id) }
         for (id, a) in next where published[id] != a { sink?.upsert(a) }
-        // F12 escalation: an unanswered permission re-peeks once at 2 min, with a haptic tap
+        // F12 escalation: an unanswered permission re-peeks once after `remindAfter` (2 min by default), with a haptic tap
         // (felt on a Force Touch trackpad; a no-op elsewhere).
         if next.contains(where: { published[$0.key] == nil && $0.value.content.meta["escalated"] == "1" }), hapticsEnabled {
             NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
@@ -187,7 +255,7 @@ public final class AgentsService: NotchService {
     }
 
     private func attention(_ s: AgentSession, ask: PermissionAsk, queueCount: Int, now: Date) -> Activity {
-        let escalated = now.timeIntervalSince(ask.at) >= SmartAlerting.escalateAfter
+        let escalated = remindAfter.map { now.timeIntervalSince(ask.at) >= $0 } ?? false
         var actions: [ActivityAction]
         if ask.canDecide {
             actions = [ActivityAction(id: "agents.deny.\(ask.id)", title: "Deny", role: .secondary),

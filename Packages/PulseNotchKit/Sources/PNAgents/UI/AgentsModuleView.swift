@@ -35,11 +35,11 @@ public struct AgentsModuleView: View {
         let live = store.needsYou + store.running + store.completed
         VStack(alignment: .leading, spacing: 12) {
             ModuleHeader(ui: ui, allSessions: ui.showAll && ui.mode == .progress)
-            if live.isEmpty {
+            if ui.mode == .usage {
+                UsageView(service: service)
+            } else if live.isEmpty {
                 ModuleEmptyState(symbol: "sparkles", title: "No agent sessions",
                                  message: "Install hooks for Claude Code, Codex or Copilot from the menu bar › Agents, then start a session.")
-            } else if ui.mode == .usage {
-                UsageView(service: service)
             } else if ui.showAll {
                 AllSessionsView(service: service, ui: ui)
             } else {
@@ -722,73 +722,6 @@ struct FinishedCard: View {
             }
             ReplyStatusLine(status: status)
         }
-    }
-}
-
-// MARK: - Usage (Figma 03, AGENTS.md §12)
-
-struct UsageView: View {
-    let service: AgentsService
-
-    var body: some View {
-        let latest = latestPerAgent
-        HStack(spacing: 44) {
-            Spacer(minLength: 0)
-            ForEach(latest, id: \.key) { s in UsageRing(session: s, usage: service.store.latestUsage[s.agent] ?? s.usage) }
-            Spacer(minLength: 0)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.top, 4)
-    }
-
-    /// One ring per agent: the most recently active session of each.
-    var latestPerAgent: [AgentSession] {
-        var seen: [String: AgentSession] = [:]
-        for s in service.store.topLevel where s.state != .ended || seen[s.agent.wire] == nil {
-            if let old = seen[s.agent.wire], old.updatedAt > s.updatedAt { continue }
-            seen[s.agent.wire] = s
-        }
-        return seen.values.sorted { $0.agent.displayName < $1.agent.displayName }.prefix(5).map { $0 }
-    }
-}
-
-struct UsageRing: View {
-    let session: AgentSession
-    /// Account-wide latest sample for this agent (limits aren't per session).
-    let usage: UsageSample?
-
-    var body: some View {
-        let s = session
-        let left = usage?.fiveHourUsed.map { max(0, 1 - $0 / 100) }
-        let tint: Color = left.map { $0 < 0.2 ? PN.Palette.needsInput : PN.Palette.running } ?? (s.state.ringTint ?? PN.Palette.textTertiary)
-        VStack(spacing: 8) {
-            ZStack {
-                Circle().stroke(Color.white.opacity(0.10), lineWidth: 3.5)
-                Circle().trim(from: 0, to: left ?? 1)
-                    .stroke(tint, style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                AgentTile(s.agent, size: 40)
-            }
-            .frame(width: 58, height: 58)
-            Text(s.agent.displayName).font(PN.Font.bodyEmphasis()).foregroundStyle(PN.Palette.textPrimary)
-            Text(caption(left)).font(PN.Font.caption()).foregroundStyle(left == nil ? tint : (left! < 0.2 ? PN.Palette.needsInput : PN.Palette.textTertiary))
-        }
-        .help(help)
-    }
-
-    func caption(_ left: Double?) -> String {
-        if let left { return "\(Int((left * 100).rounded()))% left" }
-        if let c = usage?.contextUsed { return "context \(Int(c))%" }
-        return session.state.label
-    }
-
-    var help: String {
-        guard let u = usage else { return "No usage data from \(session.agent.displayName) yet (Claude Code: install the statusline relay)" }
-        var parts: [String] = []
-        if let w = u.weekUsed { parts.append("Week: \(Int(100 - w))% left") }
-        if let r = u.fiveHourResetsAt { parts.append("Resets \(r.formatted(date: .omitted, time: .shortened))") }
-        if let c = u.costUSD { parts.append(String(format: "Session ≈ $%.2f (estimate)", c)) }
-        return parts.joined(separator: " · ")
     }
 }
 

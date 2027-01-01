@@ -6,23 +6,35 @@ import PNSystem
 import PNAgents
 import PNCommands
 import PNMedia
+import PNCalendar
 
-/// The island's module tabs (F30). Agents, Commands, Media and Calendar get their real content in
-/// M2–M4; until then they show what they'll do and where the live activities appear.
+/// The island's module tabs (F30).
 @MainActor
 enum Modules {
     static func make(store: NotchStateStore, shared: IslandShared, agents: AgentsService, agentsUI: AgentsUIState, commands: CommandWatcher,
-                     media: MediaController, settings: SettingsStore, volume: VolumeControl) -> [IslandModule] {
+                     media: MediaController, settings: SettingsStore, volume: VolumeControl,
+                     calendar: CalendarService) -> [IslandModule] {
         func count(_ category: ActivityCategory) -> Int { store.resolution.expanded.filter { $0.category == category }.count }
-        return [
-            IslandModule(id: "home", title: "Home", symbol: "house.fill", preferredHeight: 200,
-                         content: { AnyView(HomeView(store: store, shared: shared)) }),
+        var home = IslandModule(id: "home", title: "Home", symbol: "house.fill", preferredHeight: 200,
+                                content: { AnyView(HomeView(store: store, shared: shared)) })
+        home.height = { shared.homeModules.count > 3 ? 256 : 200 } // two rows of tiles
+        // Home-only tile; its full view is Agents › Usage.
+        var usage = IslandModule(id: "usage", title: "Usage", symbol: "gauge.with.dots.needle.67percent",
+                                 homeTile: { AnyView(HomeTile("Usage today", symbol: "gauge.with.dots.needle.67percent") {
+                                     UsageHomeTile(service: agents, presenting: store.isPresenting)
+                                 }) }, showsInTabBar: false)
+        usage.showsOnHome = { agents.countsDailyUsage && !agents.usageOverview.rows.isEmpty }
+        usage.onTileTap = { agentsUI.mode = .usage; shared.select("agents") }
+        var agentsModule =
             IslandModule(id: "agents", title: "Agents", symbol: "sparkles", preferredHeight: 360,
                          badge: { agents.store.needsYou.count },
                          content: { AnyView(AgentsModuleView(service: agents, ui: agentsUI)) },
                          homeTile: { AnyView(HomeTile("Agents", symbol: "sparkles", urgent: !agents.store.needsYou.isEmpty) {
                              AgentsSummary(store: agents.store)
-                         }) }, drawsOwnHeader: true),
+                         }) }, drawsOwnHeader: true)
+        agentsModule.height = { agentsUI.mode == .usage ? agents.usageHeight : 360 }
+        return [
+            home, agentsModule, usage,
             IslandModule(id: "commands", title: "Commands", symbol: "terminal.fill", preferredHeight: 240,
                          badge: { commands.commands.filter(\.running).count },
                          content: { AnyView(CommandsView(watcher: commands)) }, drawsOwnHeader: true),
@@ -32,13 +44,42 @@ enum Modules {
                          homeTile: { AnyView(HomeTile("Media", symbol: "music.note") {
                              MediaHomeTile(media: media, presenting: store.isPresenting)
                          }) }, drawsOwnHeader: true),
-            IslandModule(id: "calendar", title: "Calendar", symbol: "calendar", preferredHeight: 240,
-                         content: { AnyView(ActivityList(store: store, category: .calendar, empty:
-                             ModuleEmptyState(symbol: "calendar", title: "Calendar comes in M4",
-                                              message: "Your next meeting with a Join button, and the month at a glance."))) }),
+            IslandModule(id: "calendar", title: "Calendar", symbol: "calendar", preferredHeight: 300,
+                         content: { AnyView(CalendarModuleView(service: calendar, presenting: store.isPresenting)) },
+                         drawsOwnHeader: true),
             IslandModule(id: "battery", title: "Battery", symbol: "battery.75percent",
                          homeTile: { AnyView(BatteryHomeTile()) }, showsInTabBar: false),
         ]
+    }
+}
+
+/// The hover strip (Figma 27–29): the song beside today's AI usage.
+extension Modules {
+    static func strip(store: NotchStateStore, island: IslandController, agents: AgentsService, agentsUI: AgentsUIState, media: MediaController) -> IslandStrip {
+        let openUsage: () -> Void = { [weak island] in
+            agentsUI.mode = .usage
+            island?.open(module: "agents")
+        }
+        return IslandStrip(
+            isAvailable: { !agents.usageOverview.rows.isEmpty },
+            content: { [weak island] in
+                let song = media.hub.owner
+                return AnyView(UsageStripView(service: agents, presenting: store.isPresenting, hasSong: song != nil,
+                                              openSong: { island?.open(module: "media") }, openUsage: openUsage) {
+                    HStack(spacing: 12) {
+                        ArtworkView(media.hub.artwork?.small, size: 40, radius: 10)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(store.isPresenting ? "Now Playing" : song?.track.title ?? "")
+                                .font(.system(size: 13, weight: .semibold)).foregroundStyle(PN.Palette.textPrimary)
+                            if !store.isPresenting, let artist = song?.track.artist, !artist.isEmpty {
+                                Text(artist).font(.system(size: 13)).foregroundStyle(PN.Palette.textSecondary)
+                            }
+                        }
+                        .lineLimit(1)
+                    }
+                })
+            },
+            open: openUsage)
     }
 }
 

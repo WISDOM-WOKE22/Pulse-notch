@@ -11,6 +11,7 @@ import PNCommands
 import PNMedia
 import PNDevices
 import PNSettings
+import PNCalendar
 import Carbon.HIToolbox
 
 /// Entry point. PulseNotch is a menu-bar agent (LSUIElement): no Dock icon, no main window.
@@ -44,6 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let commands = CommandWatcher()
     let media = MediaController()
     let devices = DevicesController()
+    let calendar = CalendarService()
     var hotKeys: [HotKey] = []
     /// Shortcuts recorded in Settings › Keyboard & Shortcuts.
     var globalShortcuts: [HotKey] = []
@@ -53,6 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var settingsTasks: [Task<Void, Never>] = []
     private var trustPoll: Task<Void, Never>?
     private var galleryWindow: NSWindow?
+    private var sounds: AlertSoundPlayer?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Log.core.info("PulseNotch \(Bundle.main.shortVersion, privacy: .public) launching")
@@ -60,10 +63,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AgentRenderers.register(in: shared.renderers)
         CommandWatcher.register(in: shared.renderers)
         shared.modules = Modules.make(store: store, shared: shared, agents: agents, agentsUI: agentsUI, commands: commands,
-                                       media: media, settings: settings, volume: volumeControl)
+                                       media: media, settings: settings, volume: volumeControl, calendar: calendar)
+        shared.strip = Modules.strip(store: store, island: island, agents: agents, agentsUI: agentsUI, media: media)
         registerActions()
-        island.quickMenu = { [unowned self] in QuickMenu.build(app: self, style: .island) }
+        island.quickMenu = { [unowned self] in QuickMenu.island(app: self) }
+        island.onVolumeScroll = { [unowned self] step in volume.handleKey(step > 0 ? .soundUp : .soundDown, fine: false) }
         island.start()
+        sounds = AlertSoundPlayer(store: store, settings: settings)
 
         supervisor.register(battery)
         supervisor.register(volume)
@@ -71,6 +77,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         setUpAgents()
         setUpMedia()
         setUpDevices()
+        setUpCalendar()
         mediaKeys.onKey = { [weak self] key, fine in self?.handleMediaKey(key, fine: fine) }
         mediaKeys.onGiveUp = { [weak self] in
             Log.system.error("Media-key tap kept being disabled by macOS; HUD suppression turned off")
@@ -114,6 +121,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         o.noNotch = settings[Settings.noNotchBehavior]
         o.hideInFullScreen = settings[Settings.hideInFullScreen]
         o.openTrigger = settings[Settings.openTrigger]
+        o.hoverShows = settings[Settings.hoverShows]
         o.hoverDelay = .milliseconds(settings[Settings.hoverDelayMs])
         o.closeDelay = .milliseconds(settings[Settings.closeDelayMs])
         o.prePulse = settings[Settings.hoverPrePulse]
@@ -121,13 +129,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         o.swipeToOpenClose = settings[Settings.swipeToOpenClose]
         o.swipeSideways = settings[Settings.swipeToSkipTracks]
         o.twoFingerQuickMenu = settings[Settings.twoFingerQuickMenu]
-        o.expandedWidth = settings[Settings.islandSize].expandedWidth
+        o.scrollForVolume = settings[Settings.scrollForVolume]
+        o.escCloses = settings[Settings.escClosesIsland]
+        o.hideFromCaptures = settings[Settings.hideWhileSharing]
         return o
     }
 
     private func applyAppearance() {
         shared.textScale = settings[Settings.textScale]
+        shared.dimensions = settings.islandDimensions
         shared.style = settings[Settings.islandStyle]
+        shared.accent = settings[Settings.accent] == .multicolor ? nil : PN.accent(settings[Settings.accent])
+        shared.roundness = settings[Settings.cornerRoundness]
         shared.shadow = settings[Settings.islandShadow]
         shared.attentionGlow = settings[Settings.attentionEdgeGlow]
         shared.showIdlePill = settings[Settings.alwaysShowPill]
@@ -147,6 +160,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         volume.hudStyle = hudStyle
         brightness.hudStyle = hudStyle
         battery.visibility = settings[Settings.batteryVisibility]
+        battery.keepsCharging = settings[Settings.keepCharging]
         battery.logic.lowPercent = settings[Settings.batteryLowPercent]
         battery.logic.criticalPercent = settings[Settings.batteryCriticalPercent]
         battery.logic.fullNotice = settings[Settings.fullyChargedNotice]
@@ -192,13 +206,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         let islandOpts: @MainActor () -> Void = { [weak self] in self.map { $0.island.update($0.islandOptions()) } }
         for key in [Settings.hideInFullScreen, Settings.hoverPrePulse, Settings.openPeekOnHover, Settings.swipeToOpenClose,
-                    Settings.swipeToSkipTracks, Settings.twoFingerQuickMenu] { watch(key, islandOpts) }
+                    Settings.swipeToSkipTracks, Settings.twoFingerQuickMenu, Settings.scrollForVolume, Settings.escClosesIsland, Settings.hideWhileSharing] { watch(key, islandOpts) }
         watch(Settings.display, islandOpts); watch(Settings.noNotchBehavior, islandOpts)
+        watch(Settings.hoverShows, islandOpts)
         watch(Settings.openTrigger, islandOpts); watch(Settings.hoverDelayMs, islandOpts)
-        watch(Settings.closeDelayMs, islandOpts); watch(Settings.islandSize, islandOpts)
+        watch(Settings.closeDelayMs, islandOpts)
+        let size: @MainActor () -> Void = { [weak self] in
+            guard let self, self.shared.dimensions != self.settings.islandDimensions else { return }
+            self.shared.dimensions = self.settings.islandDimensions
+            self.island.previewSize()
+        }
+        watch(Settings.islandSize, size); watch(Settings.islandWidth, size); watch(Settings.islandHeight, size)
 
         let appearance: @MainActor () -> Void = { [weak self] in self?.applyAppearance() }
         watch(Settings.textScale, appearance); watch(Settings.islandStyle, appearance)
+        watch(Settings.accent, appearance); watch(Settings.cornerRoundness, appearance)
         watch(Settings.motionStyle, appearance); watch(Settings.animationSpeed, appearance)
         for key in [Settings.followReduceMotion, Settings.islandShadow, Settings.attentionEdgeGlow, Settings.alwaysShowPill] {
             watch(key, appearance)
@@ -207,13 +229,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let arbiter: @MainActor () -> Void = { [weak self] in self.map { $0.store.config = $0.settings.arbiterConfig } }
         watch(Settings.priorityOrder, arbiter); watch(Settings.disabledCategories, arbiter); watch(Settings.pausedUntil, arbiter)
         watch(Settings.companionBubble, arbiter); watch(Settings.preferMusicInBubble, arbiter)
+        store.peekScale = settings[Settings.peekDuration].scale
+        watch(Settings.peekDuration) { [weak self] in self.map { $0.store.peekScale = $0.settings[Settings.peekDuration].scale } }
         watch(Settings.presenting) { [weak self] in self.map { $0.store.isPresenting = $0.settings[Settings.presenting] } }
 
         let services: @MainActor () -> Void = { [weak self] in self?.applyServices() }
         for key in [Settings.volumeHUD, Settings.brightnessHUD, Settings.suppressSystemHUD, Settings.fullyChargedNotice] {
             watch(key, services)
         }
-        watch(Settings.hudStyle, services); watch(Settings.batteryVisibility, services)
+        watch(Settings.hudStyle, services); watch(Settings.batteryVisibility, services); watch(Settings.keepCharging, services)
         watch(Settings.batteryLowPercent, services); watch(Settings.batteryCriticalPercent, services)
         watch(Settings.shortcuts) { [weak self] in self?.applyShortcuts() }
         let alerting: @MainActor () -> Void = { [weak self] in
@@ -291,9 +315,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if parts.last == "two" {
                 store.upsert(run("agents.run.demo2", "codex", "Codex", "demo-b", now.addingTimeInterval(-41.999), extra: ["secondary": "1"]))
             }
+        case ("demo", "usage"): demoUsage(parts.last ?? "one")
+        case ("island", "strip"): island.setStrip(true)
+        case ("demo", "gallery"): showDesignGallery()
         case ("demo", "dismiss"): store.dismissPeek()
         case ("demo", "clear"): store.activities.keys.forEach { store.remove(id: $0) }
         case ("set", "style"): if parts.count > 1, let v = IslandStyle(rawValue: parts[1]) { settings[Settings.islandStyle] = v }
+        case ("set", "size"): if parts.count > 1, let v = IslandSize(rawValue: parts[1]) { settings[Settings.islandSize] = v }
         case ("set", "hud"): if parts.count > 1, let v = HUDStyle(rawValue: parts[1]) { settings[Settings.hudStyle] = v }
         case ("set", "motion"): if parts.count > 1, let v = MotionStyle(rawValue: parts[1]) { settings[Settings.motionStyle] = v }
         case ("set", "presenting"): settings[Settings.presenting] = parts.last == "on"

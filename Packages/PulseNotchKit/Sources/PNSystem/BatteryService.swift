@@ -86,12 +86,18 @@ public final class BatteryService: NotchService {
     public let id = "system.battery"
     public let category = ActivityCategory.batteryAndHUDs
     public static let powerID = "system.battery.power"
+    /// The level while plugged in: stays until the Mac is unplugged (LIVE_ACTIVITIES L07).
+    public static let chargingID = "system.battery.charging"
     public static let alertID = "system.battery.alert"
     public static let settingsAction = ActivityAction(id: "battery.settings", title: "Battery Settings")
 
     public var logic = BatteryEventLogic()
     /// SETTINGS S09 "Show battery in the island": `.never` keeps only critical alerts.
-    public var visibility: BatteryVisibility = .whenLow
+    public var visibility: BatteryVisibility = .whenLow { didSet { if visibility != oldValue { refreshCharging() } } }
+    /// Activities › "Stay while charging". Off = a 5 s glance when power is connected.
+    public var keepsCharging = true { didSet { if keepsCharging != oldValue { refreshCharging() } } }
+    private var latest: BatterySnapshot?
+    private var showsCharging: Bool { keepsCharging && visibility != .never }
     private weak var sink: (any ActivitySink)?
     private var source: CFRunLoopSource?
 
@@ -120,7 +126,39 @@ public final class BatteryService: NotchService {
 
     private func read() {
         guard let s = BatterySnapshot.current() else { return }
-        for event in logic.update(s) { publish(event) }
+        handle(s)
+    }
+
+    /// Where activities go, without IOKit (tests).
+    func attach(_ sink: any ActivitySink) { self.sink = sink }
+
+    func handle(_ s: BatterySnapshot, now: Date = Date()) {
+        latest = s
+        for event in logic.update(s) { publish(event, now: now) }
+        refreshCharging()
+    }
+
+    /// Keeps the charging wing in step with the battery. Without an announcement (PulseNotch started
+    /// on power, or the setting was just turned on) it takes its place quietly.
+    private func refreshCharging() {
+        guard let sink else { return }
+        if let s = latest, s.isPluggedIn, showsCharging { sink.upsert(Self.charging(s, since: .distantPast, now: Date())) }
+        else { sink.remove(id: Self.chargingID) }
+    }
+
+    static func charging(_ s: BatterySnapshot, since: Date, now: Date) -> Activity {
+        let full = s.isCharged || s.percent >= 100
+        return Activity(id: chargingID, kind: .connection, category: .batteryAndHUDs, lifetime: .persistent, style: .wings,
+                        content: .init(title: full ? "Charged" : s.isCharging ? "Charging" : "On power",
+                                       subtitle: full ? "You can unplug" : chargeNote(s), symbol: "bolt.fill", status: .done,
+                                       progress: Double(s.percent) / 100, trailing: "\(s.percent)%", meta: ["event": "plugged"]),
+                        renderer: "battery", startedAt: since, updatedAt: now)
+    }
+
+    /// "Full in 1 h 12", or why there's no time to show.
+    private static func chargeNote(_ s: BatterySnapshot) -> String {
+        if let m = s.minutesToFull { return "Full in \(format(minutes: m))" }
+        return !s.isCharging && s.percent >= 80 ? "Optimized charging, holding at \(s.percent)%" : "Calculating…"
     }
 
     /// `IOPSGetTimeRemainingEstimate`, formatted: "about 1 h 05 left" / "Calculating…".
@@ -141,14 +179,15 @@ public final class BatteryService: NotchService {
         func level(_ s: BatterySnapshot) -> Double { Double(s.percent) / 100 }
         switch event {
         case .pluggedIn(let s):
-            let sub: String
-            if let m = s.minutesToFull { sub = "Full in \(Self.format(minutes: m))" }
-            else if !s.isCharging && s.percent >= 80 { sub = "Optimized charging, holding at \(s.percent)%" }
-            else { sub = "Calculating…" }
+            sink.remove(id: Self.powerID) // a quick unplug and replug: "On Battery" is no longer true
+            if showsCharging {
+                sink.upsert(Self.charging(s, since: now, now: now))
+                return
+            }
             // Split Island S02: compact wings (bolt battery · 81%) for 5 s, so a music bubble can stay.
             sink.upsert(Activity(id: Self.powerID, kind: .connection, category: category,
                                  lifetime: .transient(seconds: 5), style: .wings,
-                                 content: .init(title: "Charging", subtitle: sub, symbol: "bolt.fill", status: .done,
+                                 content: .init(title: "Charging", subtitle: Self.chargeNote(s), symbol: "bolt.fill", status: .done,
                                                 progress: level(s), trailing: "\(s.percent)%", meta: ["event": "plugged"]),
                                  renderer: "battery", startedAt: now))
         case .unplugged(let s):
@@ -157,6 +196,7 @@ public final class BatteryService: NotchService {
                                  content: .init(title: "On Battery", subtitle: Self.timeRemaining(), symbol: "battery.100percent",
                                                 status: .info, progress: level(s), trailing: "\(s.percent)%", meta: ["event": "unplugged"]),
                                  renderer: "battery", startedAt: now))
+            sink.remove(id: Self.chargingID)
         case .fullyCharged(let s):
             sink.upsert(Activity(id: Self.powerID, kind: .connection, category: category,
                                  lifetime: .transient(seconds: 3),

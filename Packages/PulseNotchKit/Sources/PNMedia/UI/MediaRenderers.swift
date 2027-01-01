@@ -28,13 +28,13 @@ public enum MediaRenderers {
     }
 }
 
-/// Split Island bubble: album art, a touch larger than the wing art; dims slightly when paused.
+/// Split Island bubble: album art, sized to leave an even black rim; dims slightly when paused.
 struct BubbleArt: View {
     let hub: MediaHub
     let playing: Bool
     var body: some View {
         let wide = hub.ownerIsVideo && !hub.artworkIsAppIcon
-        ArtworkView(hub.artwork?.small, size: wide ? 20 : 24, radius: wide ? 5 : 7, aspect: wide ? 16 / 9 : 1, isIcon: hub.artworkIsAppIcon)
+        ArtworkView(hub.artwork?.small, size: wide ? 16 : 22, radius: wide ? 4 : 6, aspect: wide ? 16 / 9 : 1, isIcon: hub.artworkIsAppIcon)
             .id(hub.artwork?.key ?? "none")
             .opacity(playing ? 1 : 0.6)
             .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))

@@ -6,6 +6,7 @@ import PNAgents
 import PNProtocol
 import PNMedia
 import PNSettings
+import PNCalendar
 
 /// Connects the Settings window (PNSettings) to the app's services: agents and hooks, the
 /// local API token, music apps, devices, and the global shortcuts recorded in Settings.
@@ -34,6 +35,12 @@ extension AppDelegate {
             rows.append(.init(id: "cursor", name: cursor.displayName, logoAsset: cursor.logoAsset, canDecide: false, mode: .off,
                               installed: false, detected: false, unavailableReason: "Waiting for confirmed hook docs"))
             c.agents = rows
+            c.claudeLimitsConnected = inst.isStatuslineInstalled()
+            self.agents.limitsConnected = c.claudeLimitsConnected
+        }
+        c.setUpClaudeLimits = { [weak self, weak c] install in
+            self?.confirmClaudeLimits(install: install)
+            c?.refreshAgents()
         }
         c.setAgentMode = { [weak self, weak c] id, mode in
             let m: AgentModes.Mode = switch mode { case .off: .off; case .observe: .observe; case .decide: .decide }
@@ -89,6 +96,8 @@ extension AppDelegate {
         }
 
         c.grantDeviceAccess = { [weak self] in self?.settings[Settings.deviceAccessGranted] = true }
+        c.requestCalendarAccess = { [weak self] in self?.calendar.requestAccess() }
+        syncCalendarContext(c)
         c.showLogs = {
             if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Console") {
                 NSWorkspace.shared.openApplication(at: url, configuration: .init())
@@ -160,5 +169,21 @@ extension AppDelegate {
         dirs += ["/opt/homebrew/bin", "/usr/local/bin", "\(home)/.local/bin", "\(home)/.npm-global/bin", "\(home)/.bun/bin",
                  "\(home)/.claude/local", "\(home)/.volta/bin"]
         return dirs.contains { FileManager.default.isExecutableFile(atPath: "\($0)/\(name)") }
+    }
+}
+
+extension AppDelegate {
+    /// Keeps Settings › Calendar in step with the service (access and the list of calendars).
+    func syncCalendarContext(_ c: SettingsContext) {
+        withObservationTracking {
+            c.calendarAccess = switch calendar.access {
+            case .granted: .granted
+            case .denied: .denied
+            case .notDetermined: .notDetermined
+            }
+            c.calendars = calendar.calendars.map { .init(id: $0.id, title: $0.title, colorHex: $0.colorHex) }
+        } onChange: { [weak self, weak c] in
+            Task { @MainActor in if let self, let c { self.syncCalendarContext(c) } }
+        }
     }
 }

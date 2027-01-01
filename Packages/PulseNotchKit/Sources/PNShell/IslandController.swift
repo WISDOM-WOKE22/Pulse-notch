@@ -1,4 +1,5 @@
 import AppKit
+import ApplicationServices
 import SwiftUI
 import PNCore
 import PNDesign
@@ -13,6 +14,8 @@ public final class IslandController {
         public var noNotch: NoNotchBehavior = .pill
         public var hideInFullScreen = false
         public var openTrigger: OpenTrigger = .hover
+        /// A hover shows the strip first (a click opens the rest), or opens the island at once.
+        public var hoverShows: HoverShows = .strip
         public var hoverDelay: Duration = .milliseconds(150)
         public var closeDelay: Duration = .milliseconds(400)
         public var prePulse = true
@@ -20,7 +23,13 @@ public final class IslandController {
         public var swipeToOpenClose = true
         public var swipeSideways = true
         public var twoFingerQuickMenu = true
-        public var expandedWidth: CGFloat = 632
+        /// A mouse wheel (not the trackpad, whose swipes open and close) over the island changes the volume.
+        public var scrollForVolume = false
+        /// Esc closes the open island even when it doesn't have the keyboard. Needs Accessibility
+        /// (macOS only shares other apps' keystrokes with trusted apps); in Keyboard Mode Esc always works.
+        public var escCloses = true
+        /// Privacy › Keep the island out of screen shares and recordings.
+        public var hideFromCaptures = true
         public init() {}
     }
 
@@ -34,6 +43,9 @@ public final class IslandController {
     public private(set) var options: Options
     /// Builds the quick menu (F29) on right-click / two-finger click. Set by the app.
     public var quickMenu: (@MainActor () -> NSMenu)?
+    /// Mouse-wheel volume: +1 up, -1 down (Controls › More gestures). Set by the app.
+    public var onVolumeScroll: (@MainActor (Int) -> Void)?
+    private var wheelAccumulator: CGFloat = 0
 
     struct Island {
         var screen: NSScreen
@@ -115,10 +127,11 @@ public final class IslandController {
 
     public func update(_ newOptions: Options) {
         let needsRebuild = newOptions.display != options.display || newOptions.noNotch != options.noNotch
-            || newOptions.expandedWidth != options.expandedWidth
         options = newOptions
         if needsRebuild { rebuild() }
         updateFullScreen()
+        updateEscMonitor()
+        applySharing()
     }
 
     // MARK: Displays
@@ -141,7 +154,7 @@ public final class IslandController {
         for screen in targetScreens() {
             guard let id = screen.displayID else { continue }
             let g = NotchGeometry(screen: screen)
-            let layout = IslandLayout(notchSize: g.notchSize, kind: g.kind, expandedWidth: options.expandedWidth)
+            let layout = IslandLayout(notchSize: g.notchSize, kind: g.kind)
             let frame = g.panelFrame(maxSize: layout.panelSize)
             if var existing = islands[id] {
                 existing.screen = screen
@@ -170,10 +183,18 @@ public final class IslandController {
         }
         for (id, old) in islands where next[id] == nil { old.panel.orderOut(nil); old.sensor.orderOut(nil) }
         islands = next
+        applySharing()
         updateSensors()
         if let a = activeDisplay, islands[a] == nil { activeDisplay = nil }
         refreshActive()
         updateFullScreen()
+    }
+
+    /// Screen shares, recordings and screenshots skip the island unless the user lets them in
+    /// (`-PNAllowCapture YES` debug launches always let them in).
+    private func applySharing() {
+        let allow = !options.hideFromCaptures || UserDefaults.standard.bool(forKey: "PNAllowCapture")
+        for island in islands.values { island.panel.sharingType = allow ? .readOnly : .none }
     }
 
     private func updateFullScreen() {
@@ -206,6 +227,8 @@ public final class IslandController {
                 try? await Task.sleep(for: .milliseconds(33))
                 guard let self else { return }
                 self.pointerMoved()
+                // The song ended and there's no usage left: nothing to show.
+                if self.store.isStripShown, self.shared.strip?.isAvailable() != true { self.setStrip(false) }
                 let busy = self.hoveredDisplay != nil || self.islands.values.contains { $0.model.presentation(self.store) != .idle }
                 if !busy { break }
             }
@@ -241,15 +264,19 @@ public final class IslandController {
                                                             prePulse: island.model.sizePrePulse, in: island.geometry)
     }
 
-    /// The second activity, when the compact island shows it in its right wing and the pointer is there.
+    /// The second activity, when the pointer is on its bubble.
     private func companionUnderPointer(on id: CGDirectDisplayID) -> Activity? {
-        guard let island = islands[id], let companion = store.resolution.companion, !store.isPresenting,
-              !island.model.hiddenForFullScreen, island.model.presentation(store) == .compact else { return nil }
-        let wing = island.model.effectiveLayout.trailingWingRect(prePulse: island.model.sizePrePulse, in: island.geometry)
-        return wing.insetBy(dx: -1, dy: -1).contains(NSEvent.mouseLocation) ? companion : nil
+        guard let island = islands[id], let bubble = bubbleRect(island), bubble.contains(NSEvent.mouseLocation) else { return nil }
+        return island.model.companion(store)
     }
 
-    /// Click on the second activity (in the right wing): open the island on its own module.
+    /// Where the second activity's bubble is, while it shows.
+    private func bubbleRect(_ island: Island) -> CGRect? {
+        guard island.model.companion(store) != nil else { return nil }
+        return island.model.effectiveLayout.bubbleRect(in: island.geometry).insetBy(dx: -1, dy: -1)
+    }
+
+    /// Click on the second activity's bubble: open the island on its own module.
     func bubbleTapped(_ activity: Activity) {
         open(on: activity)
     }
@@ -268,7 +295,7 @@ public final class IslandController {
         guard let island = islands[id], !store.isExpandedByUser, !island.model.hiddenForFullScreen else { return nil }
         switch island.model.presentation(store) {
         case .compact, .peek: return store.resolution.peekOwner
-        case .idle, .expanded: return nil
+        case .idle, .strip, .expanded: return nil
         }
     }
 
@@ -278,10 +305,12 @@ public final class IslandController {
         for (id, island) in islands {
             let rect = interactiveRect(island)
             // Leaving the expanded island allows an 8 pt margin (F1 Collapse).
-            let margin: CGFloat = island.model.presentation(store) == .expanded ? 8 : 1
-            let inside = rect.insetBy(dx: -margin, dy: -margin).contains(p)
+            let open = [.expanded, .strip].contains(island.model.presentation(store))
+            let margin: CGFloat = open ? 8 : 1
+            let onBubble = bubbleRect(island)?.contains(p) ?? false
+            let inside = onBubble || rect.insetBy(dx: -margin, dy: -margin).contains(p)
             // Click-through: only the visible shape takes mouse events (F1, PRD §7 Menu bar safety).
-            island.panel.ignoresMouseEvents = !rect.insetBy(dx: -1, dy: -1).contains(p)
+            island.panel.ignoresMouseEvents = !(onBubble || rect.insetBy(dx: -1, dy: -1).contains(p))
             if inside { over = id }
         }
         guard over != hoveredDisplay else { return }
@@ -292,7 +321,7 @@ public final class IslandController {
         if let id = over, let island = islands[id] {
             closeTask?.cancel()
             let base = store.basePresentation
-            if options.prePulse && island.model.presentation(store) != .expanded { island.model.prePulse = true }
+            if options.prePulse && ![.expanded, .strip].contains(island.model.presentation(store)) { island.model.prePulse = true }
             guard options.openTrigger == .hover, !(base == .peek && !options.openPeekOnHover) else { return }
             // A peek with buttons (Allow/Deny, Turn on, Open…) stays put under the pointer, so the
             // buttons don't get swapped for the open island just as they're about to be clicked.
@@ -302,7 +331,11 @@ public final class IslandController {
             hoverTask = Task { [weak self] in
                 try? await Task.sleep(for: delay)
                 guard !Task.isCancelled, let self, self.hoveredDisplay == id else { return }
-                // Over the second activity in the right wing: open on its module instead.
+                if self.canShowStrip {
+                    self.setStrip(true, on: id)
+                    return
+                }
+                // Over the second activity's bubble: open on its module instead.
                 if let companion = self.companionUnderPointer(on: id) {
                     self.open(on: companion, display: id)
                 } else if let live = self.liveActivity(on: id) {
@@ -314,14 +347,47 @@ public final class IslandController {
         } else {
             hoverTask?.cancel()
             if let previous { islands[previous]?.model.prePulse = false }
-            guard store.isExpandedByUser, !keyboardMode else { return }
+            guard store.isExpandedByUser || store.isStripShown, !keyboardMode else { return }
             let delay = options.closeDelay
             closeTask = Task { [weak self] in
                 try? await Task.sleep(for: delay)
                 guard !Task.isCancelled, let self, self.hoveredDisplay == nil else { return }
+                self.setStrip(false)
                 self.setExpanded(false)
             }
         }
+    }
+
+    /// A hover shows the strip when it has something to say and nothing more pressing is up: volume,
+    /// battery and banners keep opening the way they did.
+    private var canShowStrip: Bool {
+        guard options.hoverShows == .strip, !store.isExpandedByUser, store.basePresentation != .peek,
+              shared.strip?.isAvailable() == true else { return false }
+        // Charging sits there for hours, so it mustn't take the strip away.
+        if store.resolution.peekOwner?.stepsAside(at: Date()) == true { return true }
+        switch store.resolution.peekOwner?.category {
+        case nil, .music, .agents, .commands: return true
+        case .batteryAndHUDs, .calendar, .devices: return false
+        }
+    }
+
+    /// Shows or hides the hover strip.
+    public func setStrip(_ shown: Bool, on display: CGDirectDisplayID? = nil) {
+        guard store.isStripShown != shown, !(shown && store.isExpandedByUser) else { return }
+        if shown {
+            activeDisplay = display ?? hoveredDisplay ?? activeDisplay
+            refreshActive()
+            islands.values.forEach { $0.model.prePulse = false }
+        }
+        store.isStripShown = shown
+        hoveredDisplay = nil // the shape changed size; see setExpanded
+        pointerMoved()
+    }
+
+    /// Opens the island on one module (a click on a part of the strip).
+    public func open(module id: String) {
+        setExpanded(true)
+        shared.select(id)
     }
 
     /// Opens or closes the island. Opening lands on the most relevant module (F30).
@@ -334,12 +400,49 @@ public final class IslandController {
         islands.values.forEach { $0.model.prePulse = false }
         if expanded { shared.select(shared.landingModule(store: store)) }
         store.isExpandedByUser = expanded
+        store.isStripShown = false
+        updateEscMonitor()
         // The shape changed size; re-check whether the pointer is still over it.
         hoveredDisplay = nil
         pointerMoved()
     }
 
     public var isExpanded: Bool { store.isExpandedByUser }
+
+    private var sizePreviewTask: Task<Void, Never>?
+
+    /// Look › Size changed: show the real island at its new size for a moment. Keeps it open while
+    /// the slider moves, and leaves it alone if the user had it open or moves the pointer onto it.
+    public func previewSize() {
+        guard sizePreviewTask != nil || !store.isExpandedByUser else { return }
+        setExpanded(true)
+        sizePreviewTask?.cancel()
+        sizePreviewTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1.6))
+            guard !Task.isCancelled, let self else { return }
+            self.sizePreviewTask = nil
+            if self.hoveredDisplay == nil, !self.keyboardMode { self.setExpanded(false) }
+        }
+    }
+
+    private var escMonitor: Any?
+
+    /// A global Esc watcher, only while the island is open (and only if macOS lets us see keys).
+    private func updateEscMonitor() {
+        let want = store.isExpandedByUser && options.escCloses && AXIsProcessTrusted()
+        if want, escMonitor == nil {
+            escMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] e in
+                guard e.keyCode == 53 else { return }
+                MainActor.assumeIsolated {
+                    guard let self, !self.keyboardMode else { return }
+                    self.setExpanded(false)
+                }
+            }
+        } else if !want, let m = escMonitor {
+            NSEvent.removeMonitor(m)
+            escMonitor = nil
+        }
+    }
 
     // MARK: Keyboard Mode (F27)
 
@@ -415,6 +518,8 @@ public final class IslandController {
     func clicked(on display: CGDirectDisplayID) {
         if store.isExpandedByUser {
             if options.openTrigger == .click { setExpanded(false) }
+        } else if store.presentation == .strip, let strip = shared.strip {
+            strip.open()
         } else if let companion = companionUnderPointer(on: display) {
             open(on: companion, display: display)
         } else if let live = liveActivity(on: display) {
@@ -425,6 +530,16 @@ public final class IslandController {
     }
 
     func scrolled(_ event: NSEvent, on display: CGDirectDisplayID, overTabBar: Bool) {
+        // A notched mouse wheel: no phases and no precise deltas. Trackpads and Magic Mouse keep swiping.
+        if options.scrollForVolume, !event.hasPreciseScrollingDeltas, event.phase == [], event.momentumPhase == [] {
+            wheelAccumulator += event.scrollingDeltaY * (event.isDirectionInvertedFromDevice ? -1 : 1)
+            while abs(wheelAccumulator) >= 1 {
+                let step = wheelAccumulator > 0 ? 1 : -1
+                wheelAccumulator -= CGFloat(step)
+                onVolumeScroll?(step)
+            }
+            return
+        }
         let phase: GestureRecognizer.Phase =
             event.momentumPhase != [] ? .momentum :
             event.phase.contains(.began) ? .began :
@@ -442,7 +557,7 @@ public final class IslandController {
         case .swipeDown where options.swipeToOpenClose && !expanded:
             setExpanded(true, on: display)
         case .swipeUp where options.swipeToOpenClose:
-            if expanded { setExpanded(false) } else { store.dismissPeek() }
+            if expanded { setExpanded(false) } else if store.presentation == .strip { setStrip(false) } else { store.dismissPeek() }
         case .swipeLeft, .swipeRight:
             let step = action == .swipeRight ? 1 : -1
             if expanded {

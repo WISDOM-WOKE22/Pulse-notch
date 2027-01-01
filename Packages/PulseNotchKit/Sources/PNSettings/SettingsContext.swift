@@ -52,6 +52,9 @@ public final class SettingsContext {
 
     // Agents
     public var agents: [AgentRow] = []
+    /// Claude Code's status line passes its usage limits on to PulseNotch.
+    public var claudeLimitsConnected = false
+    public var setUpClaudeLimits: (Bool) -> Void = { _ in }
     public var refreshAgents: () -> Void = {}
     public var setAgentMode: (String, AgentMode) -> Void = { _, _ in }
     /// Install (true) or remove (false) hooks: the app shows the diff preview and confirms.
@@ -72,6 +75,18 @@ public final class SettingsContext {
 
     // Devices
     public var deviceName: (String) -> String? = { _ in nil }
+
+    // Calendar (F7)
+    public enum CalendarAccess: Sendable, Equatable { case notDetermined, granted, denied }
+    public struct CalendarRow: Identifiable, Equatable, Sendable {
+        public var id: String
+        public var title: String
+        public var colorHex: String
+        public init(id: String, title: String, colorHex: String) { self.id = id; self.title = title; self.colorHex = colorHex }
+    }
+    public var calendarAccess: CalendarAccess = .notDetermined
+    public var calendars: [CalendarRow] = []
+    public var requestCalendarAccess: () -> Void = {}
     public var grantDeviceAccess: () -> Void = {}
 
     // Island

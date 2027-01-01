@@ -151,6 +151,13 @@ public struct UsageSample: Hashable, Sendable {
     public var weekResetsAt: Date?
     public var contextUsed: Double?
     public var costUSD: Double?
+
+    public init(fiveHourUsed: Double? = nil, fiveHourResetsAt: Date? = nil, weekUsed: Double? = nil, weekResetsAt: Date? = nil,
+                contextUsed: Double? = nil, costUSD: Double? = nil) {
+        self.fiveHourUsed = fiveHourUsed; self.fiveHourResetsAt = fiveHourResetsAt
+        self.weekUsed = weekUsed; self.weekResetsAt = weekResetsAt
+        self.contextUsed = contextUsed; self.costUSD = costUSD
+    }
 }
 
 public enum EventKind: Hashable, Sendable {

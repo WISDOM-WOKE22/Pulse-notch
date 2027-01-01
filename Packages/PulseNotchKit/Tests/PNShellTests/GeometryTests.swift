@@ -73,14 +73,15 @@ struct GeometryTests {
         #expect(f.midX == notched.notchRect.midX)
     }
 
-    @Test("The second activity sits in the right wing, inside the island and the panel")
-    func companionWing() {
-        let layout = IslandLayout(notchSize: notched.notchSize, kind: .notch)
-        let island = layout.interactiveRect(for: .compact, prePulse: false, in: notched)
-        let w = layout.trailingWingRect(prePulse: false, in: notched)
-        #expect(island.contains(w) && w.maxX == island.maxX && w.width == layout.trailingWing)
-        #expect(w.minX == notched.notchRect.maxX, "starts where the notch ends")
-        let panel = notched.panelFrame(maxSize: layout.panelSize)
-        #expect(panel.contains(layout.interactiveRect(for: .compact, prePulse: true, in: notched)))
+    @Test("The second activity's bubble sits beside the island, never on it, and fits the panel")
+    func companionBubble() {
+        for layout in [IslandLayout(notchSize: notched.notchSize, kind: .notch),
+                       IslandLayout(notchSize: notched.notchSize, kind: .notch, trailingWing: 64)] {
+            let bubble = layout.bubbleRect(in: notched)
+            let island = layout.interactiveRect(for: .compact, prePulse: false, in: notched)
+            #expect(bubble.minX == island.maxX + layout.shoulder + IslandLayout.bubbleGap)
+            #expect(bubble.maxY < screen.maxY && bubble.minY > notched.notchRect.minY, "inside the menu bar band")
+            #expect(notched.panelFrame(maxSize: layout.panelSize).contains(bubble))
+        }
     }
 }

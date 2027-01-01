@@ -13,7 +13,8 @@ public enum SystemRenderers {
             leading: { a, _ in AnyView(BatteryGlyph(level: a.content.progress ?? 0, tint: a.content.status.tint,
                                                     charging: a.content.meta["event"] == "plugged").frame(width: 26, height: 12)) },
             trailing: ActivityRenderer.standardTrailing,
-            banner: { a, ctx in AnyView(BatteryBanner(activity: a, context: ctx)) }))
+            banner: { a, ctx in AnyView(BatteryBanner(activity: a, context: ctx)) },
+            bubble: { a, _ in AnyView(BatteryBubble(activity: a)) }))
     }
 }
 
@@ -110,6 +111,20 @@ struct BatteryGlyph: View {
             }
         }
         .accessibilityHidden(true)
+    }
+}
+
+/// Split Island bubble: a bolt inside the charge ring, the same size as an agent's.
+struct BatteryBubble: View {
+    let activity: Activity
+    var body: some View {
+        let tint = activity.content.status.tint
+        ZStack {
+            ProgressRing(value: activity.content.progress ?? 0, tint: tint, lineWidth: 2)
+            Image(systemName: "bolt.fill").font(.system(size: 11, weight: .bold)).foregroundStyle(tint)
+        }
+        .frame(width: 26, height: 26)
+        .animation(.easeOut(duration: 0.6), value: activity.content.progress)
     }
 }
 

@@ -3,22 +3,33 @@ import PNAgents
 import PNCore
 import PNProtocol
 
-/// The island quick menu (F29, SETTINGS S17) and the menu bar menu (F8) share these items, so a
-/// toggle in one is the same setting as in the other and in Settings › Activities.
+/// The menu bar menu (F8): open, settings, quit. The island quick menu (F29, SETTINGS S17) has the
+/// everyday toggles; each is the same setting as in Settings.
 @MainActor
 enum QuickMenu {
-    enum Style { case island, menuBar }
+    /// Kept to three items on purpose: everything else is in Settings.
+    static func menuBar(app: AppDelegate) -> NSMenu {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        let open = app.store.isExpandedByUser
+        menu.addItem(item(open ? "Close Notch" : "Open Notch") { app.island.setExpanded(!open) })
+        menu.addItem(settingsItem(app: app))
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Quit PulseNotch", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        return menu
+    }
 
-    static func build(app: AppDelegate, style: Style) -> NSMenu {
+    private static func settingsItem(app: AppDelegate) -> NSMenuItem {
+        let i = item("Settings…") { app.showSettings() }
+        i.keyEquivalent = ","
+        i.keyEquivalentModifierMask = .command
+        return i
+    }
+
+    static func island(app: AppDelegate) -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
         let s = app.settings
-
-        if style == .menuBar {
-            let open = app.store.isExpandedByUser
-            menu.addItem(item(open ? "Close Island" : "Open Island") { app.island.setExpanded(!app.store.isExpandedByUser) })
-            menu.addItem(.separator())
-        }
 
         // Pause
         if app.isPaused, let until = s[Settings.pausedUntil] {
@@ -53,37 +64,21 @@ enum QuickMenu {
             i.indentationLevel = 1
             menu.addItem(i)
         }
-        // A second ongoing activity in the right wing (LIVE_ACTIVITIES.md §3.1).
-        let bubble = toggle("Second Activity in the Right Wing", s[Settings.companionBubble]) { s[Settings.companionBubble].toggle() }
+        // A second ongoing activity in a bubble beside the island (LIVE_ACTIVITIES.md §3.1).
+        let bubble = toggle("Second Activity Beside the Notch", s[Settings.companionBubble]) { s[Settings.companionBubble].toggle() }
         bubble.image = NSImage(systemSymbolName: "circle.lefthalf.filled", accessibilityDescription: nil)
-        bubble.toolTip = "Music (or a second agent) in the island's right wing while something else uses the island"
+        bubble.toolTip = "Music (or a second agent) in a small bubble beside the island while something else uses the island"
         menu.addItem(bubble)
-        let preferMusic = toggle("Music Goes in the Right Wing", s[Settings.preferMusicInBubble]) { s[Settings.preferMusicInBubble].toggle() }
+        let preferMusic = toggle("Music Goes in the Bubble", s[Settings.preferMusicInBubble]) { s[Settings.preferMusicInBubble].toggle() }
         preferMusic.indentationLevel = 1
         preferMusic.isEnabled = s[Settings.companionBubble]
         menu.addItem(preferMusic)
         menu.addItem(.separator())
 
         menu.addItem(agentsMenu(app: app))
-        if style == .menuBar {
-            let hud = toggle("Hide macOS Volume & Brightness HUD", s[Settings.suppressSystemHUD]) { s[Settings.suppressSystemHUD].toggle() }
-            hud.toolTip = "Needs the Accessibility permission"
-            menu.addItem(hud)
-            menu.addItem(debugMenu(app: app))
-        }
-
-        let settingsItem = item("Settings…") { app.showSettings() }
-        settingsItem.keyEquivalent = ","
-        settingsItem.keyEquivalentModifierMask = .command
-        menu.addItem(settingsItem)
-        if style == .menuBar {
-            let update = item("Check for Updates…") {}
-            update.isEnabled = false
-            update.toolTip = "Sparkle updates arrive in S52"
-            menu.addItem(update)
-        }
+        menu.addItem(settingsItem(app: app))
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Quit PulseNotch", action: #selector(NSApplication.terminate(_:)), keyEquivalent: style == .menuBar ? "q" : "")
+        menu.addItem(withTitle: "Quit PulseNotch", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
         return menu
     }
 
@@ -134,36 +129,6 @@ enum QuickMenu {
         let i = NSMenuItem(title: "Agents", action: nil, keyEquivalent: "")
         i.image = NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil)
         i.submenu = m
-        return i
-    }
-
-    private static func debugMenu(app: AppDelegate) -> NSMenuItem {
-        let demo = NSMenu()
-        let open: (String) -> Void = { NSWorkspace.shared.open(URL(string: "pulsenotch://demo/\($0)")!) }
-        for (title, key) in [("Volume HUD", "volume"), ("Agent needs permission", "permission"), ("Agent finished", "done"),
-                             ("Battery low", "low"), ("Battery critical", "critical"), ("Charging", "charging"),
-                             ("Unplugged", "unplugged"), ("Battery full", "full"), ("Now Playing", "music"),
-                             ("Meeting soon", "meeting"), ("One of everything", "all"), ("Clear all", "clear")] {
-            demo.addItem(item(title) { open(key) })
-        }
-        demo.addItem(.separator())
-        let motion = NSMenu()
-        for m in MotionStyle.allCases {
-            motion.addItem(toggle(m.rawValue.capitalized, app.settings[Settings.motionStyle] == m) { app.settings[Settings.motionStyle] = m })
-        }
-        let motionItem = NSMenuItem(title: "Animation Style", action: nil, keyEquivalent: "")
-        motionItem.submenu = motion
-        demo.addItem(motionItem)
-        let style = NSMenu()
-        for st in IslandStyle.allCases {
-            style.addItem(toggle(st.rawValue.capitalized, app.settings[Settings.islandStyle] == st) { app.settings[Settings.islandStyle] = st })
-        }
-        let styleItem = NSMenuItem(title: "Island Style", action: nil, keyEquivalent: "")
-        styleItem.submenu = style
-        demo.addItem(styleItem)
-        demo.addItem(item("Design Gallery…") { app.showDesignGallery() })
-        let i = NSMenuItem(title: "Demo", action: nil, keyEquivalent: "")
-        i.submenu = demo
         return i
     }
 

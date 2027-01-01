@@ -43,7 +43,7 @@ let package = Package(
         .target(name: "PNMedia", dependencies: ["PNCore", "PNDesign"], swiftSettings: settings),
         .target(name: "PNAgents", dependencies: ["PNCore", "PNProtocol", "PNDesign"], swiftSettings: settings),
         .target(name: "PNCommands", dependencies: ["PNCore", "PNProtocol", "PNDesign"], swiftSettings: settings),
-        .target(name: "PNCalendar", dependencies: ["PNCore"], swiftSettings: settings),
+        .target(name: "PNCalendar", dependencies: ["PNCore", "PNDesign"], swiftSettings: settings),
         .target(name: "PNSettings", dependencies: ["PNCore", "PNDesign"], swiftSettings: settings),
         .target(name: "PNTestSupport", dependencies: ["PNCore"], swiftSettings: settings),
 
@@ -72,6 +72,7 @@ let package = Package(
         .testTarget(name: "PNMediaTests", dependencies: ["PNMedia", "PNCore"],
                     resources: [.copy("Fixtures")], swiftSettings: settings),
         .testTarget(name: "PNDevicesTests", dependencies: ["PNDevices", "PNCore"], swiftSettings: settings),
+        .testTarget(name: "PNCalendarTests", dependencies: ["PNCalendar", "PNCore"], swiftSettings: settings),
         .testTarget(name: "PNSettingsTests", dependencies: ["PNSettings", "PNCore"], swiftSettings: settings),
     ]
 )

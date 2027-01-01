@@ -60,6 +60,7 @@ extension SettingsPage {
         case .music: .music
         case .liveActivities: .devices
         case .batteryAndHUDs: .battery
+        case .calendar: .calendar
         case .developer: .developer
         default: nil
         }
@@ -68,7 +69,7 @@ extension SettingsPage {
 
 /// Cards that fold open (a main switch, with options below when open).
 public enum SettingsCard: String, Sendable, Hashable {
-    case display, fineTune, music, devices, battery, commands, api, otherKeys, gestures, developer
+    case display, fineTune, music, devices, battery, calendar, commands, api, otherKeys, gestures, developer
 }
 
 /// Navigation, history, search and the "Saved" toast for the Settings window.

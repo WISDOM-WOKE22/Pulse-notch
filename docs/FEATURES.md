@@ -316,7 +316,7 @@ Notch-native HUDs for volume and brightness, which optionally replace the macOS 
 |---|---|---|---|
 | **Low battery** | Crosses ≤20% on battery power | Amber pulsing battery outline, `18% • ~42m left` | 4 s, then an amber micro-dot |
 | **Critical battery** | Crosses ≤10% | Red pulsing outline, `9% • ~14m left` | 6 s, then a red micro-dot |
-| **Charging connected** | Switches to AC power | Magnetic "snap" spring, glowing green bolt, liquid-fill bar, `Charging • 64%` | 3 s |
+| **Charging connected** | Switches to AC power | Magnetic "snap" spring, glowing green bolt, liquid-fill bar, `Charging • 64%` | 5 s, then it stays until unplugged and makes room for anything else that is live (Settings: Stay while charging) |
 | **Fully charged** | Reaches 100% on AC (or the charge limit, if Optimized Charging holds it at 80%) | Green pulse, `Fully Charged • 100%` | 3 s |
 | **Unplugged** | AC → battery | Brief `On Battery • 2h 10m` | 2 s |
 
@@ -432,7 +432,7 @@ Notch-native HUDs for volume and brightness, which optionally replace the macOS 
 | **About** | Version, check for updates (Sparkle), licence, acknowledgements |
 
 ### Menu Bar Menu
-The menu bar menu offers: Preferences…, Pause island for 1 h, Presenting mode (F20), Today's summary (F17), Check for Updates…, and Quit.
+The menu bar menu has three items: Open Notch (Close Notch while it is open), Settings… and Quit PulseNotch. Everything else is in Settings.
 
 ### Acceptance Criteria
 - [ ] No permission prompt appears before its module is enabled.
@@ -799,7 +799,7 @@ Keeps agent labels, commands, track names and meeting titles from showing up on 
 ### Behaviour (layered)
 1. **Capture exclusion:** the island window uses `sharingType = .none`, so it doesn't appear in screenshots, recordings or shared screens. *A spike must confirm whether current macOS versions still respect this for ScreenCaptureKit-based capture.*
 2. **Heuristic detection:** while a known call app is sharing its screen (Zoom, Teams, Meet in a browser, FaceTime), switch to **Presenting mode**.
-3. **Manual toggle:** in the menu bar menu, with a hotkey (default ⌃⌥P) and a Shortcuts intent.
+3. **Manual toggle:** in Settings and the island quick menu, with a hotkey (default ⌃⌥P) and a Shortcuts intent.
 
 ### Presenting mode
 - The island still works, but **content is redacted**: labels show as `Agent · running`, commands as `••••`, media as "Now Playing".

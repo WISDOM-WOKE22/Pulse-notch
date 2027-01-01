@@ -18,9 +18,7 @@ struct ActivitiesTab: View {
             musicCard
             devicesCard
             batteryCard
-            FoldCard(card: .commands, id: "activities.calendar", icon: AnyView(ActivityCategory.calendar.tile), canOpen: false) {
-                SoonChip()
-            } content: { EmptyView() }
+            calendarCard
 
             FoldCard(card: .commands, id: "activities.commands", icon: AnyView(ActivityCategory.commands.tile)) {
                 NSwitch(isOn: categoryBinding(.commands, store: store, model: model), label: "Commands")
@@ -32,6 +30,16 @@ struct ActivitiesTab: View {
                 SRow("developer.mcp") { PillButton(title: "Set up") { context.showOtherAgentsSetup() } }
             }
             PriorityCard()
+
+            Card(title: "Peeks") {
+                SRow("activities.peekDuration") {
+                    SPill(key: Settings.peekDuration, options: [(.short, "Short"), (.normal, "Normal"), (.long, "Long")], noun: "Peek length", compact: true)
+                }
+                SRow("activities.keepFinishedHours") {
+                    SMenu(selection: store.saving(Settings.keepFinishedHours, model) { "Keep finished · \(Self.hours($0))" },
+                          options: [(0.5, "30 minutes"), (1.0, "1 hour"), (4.0, "4 hours"), (24.0, "A day")])
+                }
+            }
 
             Card(title: "Two at once", detail: SettingsCatalog.row("activities.companionBubble")?.detail) {
                 SToggle(Settings.companionBubble)
@@ -105,6 +113,9 @@ struct ActivitiesTab: View {
                     Pill(selection: modeBinding(id, title), options: [(.peek, "Peek"), (.silent, "Silent"), (.off, "Off")], compact: true)
                 }
             }
+            SToggle(Settings.liveRespectFocus)
+            SToggle(Settings.liveOverFullScreen)
+            SToggle(Settings.livePlaySounds)
             let hidden = store[Settings.hiddenDevices]
             ForEach(hidden, id: \.self) { address in
                 SRow(label: context.deviceName(address) ?? "Bluetooth device", detail: "Hidden", id: "live.hiddenDevices") {
@@ -122,6 +133,40 @@ struct ActivitiesTab: View {
                     store[Settings.liveActivityModes] = m
                     model.saved("\(title) · \(new.rawValue.capitalized)") { store[Settings.liveActivityModes] = old }
                 })
+    }
+
+    static func hours(_ h: Double) -> String { h < 1 ? "30 minutes" : h >= 24 ? "a day" : h == 1 ? "1 hour" : "\(Int(h)) hours" }
+
+    // Calendar (Figma Settings v2 · 09)
+
+    private var calendarCard: some View {
+        FoldCard(card: .calendar, id: "activities.calendar", icon: AnyView(ActivityCategory.calendar.tile)) {
+            NSwitch(isOn: categoryBinding(.calendar, store: store, model: model), label: "Calendar")
+        } content: {
+            if context.calendarAccess != .granted {
+                SRow("calendar.access", detail: context.calendarAccess == .denied
+                        ? "Access is off. Turn it on in System Settings › Privacy › Calendars." : nil,
+                     icon: AnyView(IconTile(symbol: "calendar", tint: PN.Palette.error, size: 24))) {
+                    PillButton(title: context.calendarAccess == .denied ? "Open Settings" : "Allow", kind: .accent) { context.requestCalendarAccess() }
+                }
+            } else if !context.calendars.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Calendars · tap to hide one").font(.system(size: 11)).foregroundStyle(NC.secondary)
+                    FlowLayout(spacing: 8) {
+                        ForEach(context.calendars) { c in CalendarChip(row: c) }
+                    }
+                }
+                .padding(.vertical, 10)
+                .id("calendar.hidden")
+            }
+            SRow("calendar.leadMinutes") {
+                SPill(key: Settings.meetingLeadMinutes, options: [(1, "1 min"), (2, "2 min"), (5, "5 min"), (10, "10 min")], noun: "Peek", compact: true)
+            }
+            SToggle(Settings.meetingJoinButton)
+            SToggle(Settings.ignoreAllDay)
+            SToggle(Settings.ignoreDeclined)
+            SToggle(Settings.hideDuringCalls)
+        }
     }
 
     // Battery & HUDs
@@ -149,6 +194,7 @@ struct ActivitiesTab: View {
                 SPill(key: Settings.batteryVisibility, options: [(.always, "Always"), (.whenLow, "When low"), (.never, "Never")],
                       noun: "Show battery", compact: true)
             }
+            SToggle(Settings.keepCharging, dimmed: store[Settings.batteryVisibility] == .never)
             SRow("live.batteryLowPercent") {
                 SMenu(selection: store.saving(Settings.batteryLowPercent, model) { "Low battery at \($0) %" },
                       options: [10, 15, 20, 25, 30].map { ($0, "\($0) %") })
@@ -285,6 +331,17 @@ struct AgentsTab: View {
                 }
             }
 
+            Card(title: "Usage") {
+                SToggle(Settings.dailyUsage, icon: AnyView(IconTile.plain("gauge.with.dots.needle.67percent")))
+                SRow("agents.claudeLimits", icon: AnyView(LogoTile(asset: "logo-claude-code", fallback: "sparkles"))) {
+                    if context.claudeLimitsConnected {
+                        PillButton(title: "Remove") { context.setUpClaudeLimits(false) }
+                    } else {
+                        PillButton(title: "Show limits…") { context.setUpClaudeLimits(true) }
+                    }
+                }
+            }
+
             Card(title: "Approvals", detail: "Only for agents set to Decide.") {
                 VStack(alignment: .leading, spacing: 10) {
                     SliderRow(id: "agents.decisionTimeoutSeconds", value: store.binding(Settings.decisionTimeoutSeconds).double,
@@ -406,5 +463,35 @@ struct AgentRowView: View {
             }
         }
         return a.detected ? ("Found on this Mac · not set up", PN.Palette.needsInput) : ("Not found on this Mac", NC.tertiary)
+    }
+}
+
+
+/// A calendar the user can hide or show again (tap).
+private struct CalendarChip: View {
+    @Environment(SettingsStore.self) private var store
+    @Environment(SettingsModel.self) private var model
+    let row: SettingsContext.CalendarRow
+
+    var body: some View {
+        let hidden = store[Settings.hiddenCalendars].contains(row.id)
+        Button {
+            let old = store[Settings.hiddenCalendars]
+            store[Settings.hiddenCalendars] = hidden ? old.filter { $0 != row.id } : old + [row.id]
+            model.saved("\(row.title) · \(hidden ? "Shown" : "Hidden")") { store[Settings.hiddenCalendars] = old }
+        } label: {
+            HStack(spacing: 8) {
+                Circle().fill(Color(hex: UInt32(row.colorHex, radix: 16) ?? 0x0A84FF)).frame(width: 8, height: 8)
+                Text(row.title).font(.system(size: 13, weight: .medium)).foregroundStyle(NC.primary)
+            }
+            .padding(.horizontal, 12).frame(height: 32)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white.opacity(0.06))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(NC.hairline)))
+            .opacity(hidden ? 0.45 : 1)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityLabel("\(row.title) calendar")
+        .accessibilityValue(hidden ? "Hidden" : "Shown")
     }
 }

@@ -81,9 +81,19 @@ public struct MediaModuleView<Lyrics: View, UpNext: View>: View {
         return ui.tab
     }
 
-    @ViewBuilder private func header(_ s: PlaybackState) -> some View {
+    /// Short on room (small island sizes): first the Mac's name goes, then the other tabs' labels.
+    /// Nothing is ever cut off mid-word.
+    private func header(_ s: PlaybackState) -> some View {
+        ViewThatFits(in: .horizontal) {
+            headerRow(s, output: true, allLabels: true)
+            headerRow(s, output: false, allLabels: true)
+            headerRow(s, output: false, allLabels: false)
+        }
+    }
+
+    private func headerRow(_ s: PlaybackState, output: Bool, allLabels: Bool) -> some View {
         HStack(spacing: PN.Space.sm) {
-            SegmentedTabs(selection: $ui.tab, showUpNext: upNextAvailable, showLyrics: hub.hasLyrics(s))
+            SegmentedTabs(selection: $ui.tab, showUpNext: upNextAvailable, showLyrics: hub.hasLyrics(s), allLabels: allLabels)
             if !hub.others.isEmpty {
                 // Several apps playing: switcher (long-press art does the same, MUSIC.md §7).
                 Menu {
@@ -100,7 +110,7 @@ public struct MediaModuleView<Lyrics: View, UpNext: View>: View {
             if effectiveTab == .lyrics {
                 MiniTrack(state: s, art: hub.artwork?.small)
             } else {
-                SourceChip(s.source, bundleID: s.bundleID, output: ui.tab == .player ? Host.current().localizedName : nil)
+                SourceChip(s.source, bundleID: s.bundleID, output: output && ui.tab == .player ? Host.current().localizedName : nil)
             }
         }
     }
@@ -111,6 +121,8 @@ struct SegmentedTabs: View {
     @Binding var selection: MediaUIState.Tab
     let showUpNext: Bool
     var showLyrics = true
+    /// false = only the selected tab shows its name.
+    var allLabels = true
 
     var body: some View {
         HStack(spacing: 2) {
@@ -126,7 +138,9 @@ struct SegmentedTabs: View {
         Button { withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { selection = tab } } label: {
             HStack(spacing: 5) {
                 Image(systemName: symbol).font(.system(size: 10, weight: .semibold))
-                Text(title).font(.system(size: 11, weight: .semibold))
+                if allLabels || selection == tab {
+                    Text(title).font(.system(size: 11, weight: .semibold)).lineLimit(1).fixedSize()
+                }
             }
             .foregroundStyle(selection == tab ? PN.Palette.textPrimary : PN.Palette.textTertiary)
             .padding(.horizontal, 11).frame(height: 22)
@@ -134,6 +148,8 @@ struct SegmentedTabs: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+        .help(title)
+        .accessibilityLabel(title)
         .accessibilityAddTraits(selection == tab ? .isSelected : [])
     }
 }

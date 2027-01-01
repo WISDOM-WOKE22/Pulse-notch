@@ -15,6 +15,7 @@ help:
 	@echo "make tools     build pulsenotch-hook, pn, pulsenotch-mcp, pn-diagnose"
 	@echo "make diagnose  run the hardware trial runs (S05/S06)"
 	@echo "make lint      swift-format lint, if installed"
+	@echo "make clean     remove build output and the generated project"
 
 project:
 	xcodegen generate --quiet

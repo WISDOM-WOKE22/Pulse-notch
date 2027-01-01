@@ -62,7 +62,6 @@ struct HomeTab: View {
                 SRow("general.noNotchBehavior") {
                     SPill(key: Settings.noNotchBehavior, options: [(.pill, "Pill"), (.hide, "Hide")], noun: "No notch", compact: true)
                 }
-                SToggle(Settings.hugCameraIsland)
                 SToggle(Settings.showMenuBarIcon)
             }
         }
@@ -87,7 +86,7 @@ struct HomeTab: View {
 
     private var statusLine: String {
         if let until = store[Settings.pausedUntil], until > Date() { return "Paused until \(until.formatted(date: .omitted, time: .shortened))" }
-        let live = ActivityCategory.allCases.filter { $0 != .calendar }
+        let live = ActivityCategory.allCases
         let on = live.filter { !store[Settings.disabledCategories].contains($0) }.count
         return on == live.count ? "On · everything shows" : "On · \(on) of \(live.count) kinds show"
     }
@@ -193,8 +192,7 @@ struct CategoryTileCard: View {
             HStack(alignment: .top) {
                 category.tile
                 Spacer()
-                if category == .calendar { SoonChip() }   // not built yet: no switch that does nothing
-                else { NSwitch(isOn: categoryBinding(category, store: store, model: model), label: category.title) }
+                NSwitch(isOn: categoryBinding(category, store: store, model: model), label: category.title)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(category.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(NC.primary)
@@ -288,6 +286,8 @@ struct LookTab: View {
                     .padding(.top, 4).padding(.bottom, 4)
                 }
 
+                SizeCard()
+
                 Card(title: "Accent colour", detail: SettingsCatalog.row("appearance.accent")?.detail, id: "appearance.accent") {
                     HStack(spacing: 10) {
                         ForEach(AccentSwatch.order, id: \.self) { a in AccentDot(choice: a) }
@@ -295,9 +295,6 @@ struct LookTab: View {
                         Spacer()
                     }
                     .padding(.vertical, 8)
-                    SRow("appearance.size") {
-                        SPill(key: Settings.islandSize, options: [(.compact, "Compact"), (.standard, "Standard"), (.large, "Large")], noun: "Size")
-                    }
                 }
 
                 Card(title: "Motion", detail: SettingsCatalog.row("appearance.motionStyle")?.detail, id: "appearance.motionStyle") {
@@ -339,12 +336,50 @@ struct LookTab: View {
 
     private func resetLook() {
         let keys: [any AnySettingResettable] = [
-            Settings.islandStyle, Settings.accent, Settings.islandSize, Settings.cornerRoundness, Settings.textScale,
+            Settings.islandStyle, Settings.accent, Settings.islandSize, Settings.islandWidth, Settings.islandHeight, Settings.cornerRoundness, Settings.textScale,
             Settings.albumArtGlow, Settings.attentionEdgeGlow, Settings.islandShadow, Settings.motionStyle,
             Settings.animationSpeed, Settings.followReduceMotion,
         ]
         keys.forEach { $0.reset(in: store) }
         model.saved("Look reset to default")
+    }
+}
+
+/// Look › Size: four ready-made sizes, and sliders that turn the choice into a custom one.
+struct SizeCard: View {
+    @Environment(SettingsStore.self) private var store
+    @Environment(SettingsModel.self) private var model
+
+    var body: some View {
+        let d = store.islandDimensions
+        Card(title: store[Settings.islandSize] == .custom ? "Size · Custom" : "Size",
+             detail: SettingsCatalog.row("appearance.size")?.detail, id: "appearance.size") {
+            HStack(spacing: 10) {
+                ForEach([IslandSize.minimal, .compact, .standard, .large], id: \.self) { s in
+                    ChoiceCard(title: s.title, blurb: s.blurb, selected: store[Settings.islandSize] == s,
+                               action: { store.saving(Settings.islandSize, model) { "\($0.title) size" }.wrappedValue = s }) {
+                        SizeThumb(dimensions: s.preset!)
+                    }
+                }
+            }
+            .padding(.top, 4).padding(.bottom, 8)
+            SliderRow(id: "appearance.width", value: custom(\.width), range: IslandDimensions.widthRange, step: 10,
+                      readout: "\(Int(d.width)) pt", minLabel: "Narrow", maxLabel: "Wide")
+            SliderRow(id: "appearance.height", value: custom(\.height), range: IslandDimensions.heightRange, step: 0.01,
+                      readout: "\(Int((d.height * 100).rounded())) %", minLabel: "Short", maxLabel: "Tall")
+        }
+    }
+
+    /// Moving a slider starts from the size on screen, so nothing jumps.
+    private func custom(_ part: WritableKeyPath<IslandDimensions, Double>) -> Binding<Double> {
+        Binding(get: { store.islandDimensions[keyPath: part] }, set: { new in
+            var d = store.islandDimensions
+            guard abs(d[keyPath: part] - new) > 0.0001 else { return }
+            d[keyPath: part] = new
+            store[Settings.islandWidth] = d.width
+            store[Settings.islandHeight] = d.height
+            store[Settings.islandSize] = .custom
+        })
     }
 }
 

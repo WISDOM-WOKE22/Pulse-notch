@@ -1,6 +1,6 @@
 import AppKit
 
-/// The menu bar icon (F8). Its menu is the quick menu plus Demo, HUD suppression and updates.
+/// The menu bar icon (F8). Its menu is short: open the notch, settings, quit.
 @MainActor
 final class MenuBarController: NSObject, NSMenuDelegate {
     private unowned let app: AppDelegate
@@ -27,7 +27,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
-        let built = QuickMenu.build(app: app, style: .menuBar)
+        let built = QuickMenu.menuBar(app: app)
         menu.removeAllItems()
         menu.autoenablesItems = false
         for i in built.items {

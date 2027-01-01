@@ -309,4 +309,29 @@ struct SplitIslandArbiterTests {
         let r = resolve([music(at: t0), agent(at: t0)], at: 1, config: .init(pausedUntil: t0 + 60))
         #expect(r.companion == nil)
     }
+
+    func charging(at t: Date) -> Activity {
+        Activity(id: "system.battery.charging", kind: .connection, category: .batteryAndHUDs, lifetime: .persistent, style: .wings,
+                 content: .init(title: "Charging"), renderer: "battery", startedAt: t)
+    }
+
+    @Test("Charging is announced, then gives the island back and takes the bubble")
+    func chargingStepsAside() {
+        let acts = [agent(at: t0), charging(at: t0 + 10)]
+        let first = resolve(acts, at: 11)
+        #expect(first.peekOwner?.id == "system.battery.charging" && first.companion?.id == "agents.running")
+        #expect(first.nextChangeAt == t0 + 15)
+        let later = resolve(acts, at: 16)
+        #expect(later.peekOwner?.id == "agents.running" && later.companion?.id == "system.battery.charging")
+    }
+
+    @Test("Charging keeps the island beside music, and is a dot when two others are live")
+    func chargingAndMusic() {
+        let two = resolve([music(at: t0), charging(at: t0)], at: 20)
+        #expect(two.peekOwner?.id == "system.battery.charging" && two.companion?.id == "media.nowPlaying")
+        let three = resolve([music(at: t0), agent(at: t0), charging(at: t0)], at: 20)
+        #expect(three.peekOwner?.id == "agents.running" && three.companion?.id == "media.nowPlaying")
+        #expect(three.dots.map(\.activityID) == ["system.battery.charging"])
+        #expect(resolve([charging(at: t0)], at: 9999).peekOwner?.id == "system.battery.charging")
+    }
 }

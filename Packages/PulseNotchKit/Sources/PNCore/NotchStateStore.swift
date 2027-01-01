@@ -19,6 +19,8 @@ public enum IslandPresentation: String, Sendable, Equatable {
     case compact
     /// A banner below the notch: a moment (device connected, permission request, battery low).
     case peek
+    /// The hover strip: a line below the notch with the song and today's AI usage; a click opens the rest.
+    case strip
     /// The full island with modules.
     case expanded
 }
@@ -34,13 +36,22 @@ public final class NotchStateStore {
     public private(set) var resolution: ArbiterResolution = .empty
     /// Set by the shell (hover, click, Keyboard Mode). The store only suggests compact/idle.
     public var isExpandedByUser = false
+    /// Set by the shell while the pointer rests on the island. A banner (a permission request, a
+    /// connected device) still comes first.
+    public var isStripShown = false
 
     /// True while the island should redact text (Presenting mode, F20).
     public var isPresenting = false
+    /// Activities › Peek length: short peeks ×0.6, long ×1.6 (Settings). Applied once per activity.
+    public var peekScale: Double = 1
+    /// Asked for each new activity: true = show it as a dot only (no peek). The app uses it for
+    /// device activities during Focus or over a full-screen app (Activities › Devices).
+    @ObservationIgnored public var keepsQuiet: (@MainActor (Activity) -> Bool)?
 
     public var presentation: IslandPresentation {
         if isExpandedByUser { return .expanded }
-        return basePresentation
+        let base = basePresentation
+        return isStripShown && base != .peek ? .strip : base
     }
 
     /// What the island shows when the user hasn't opened it.
@@ -70,8 +81,17 @@ public final class NotchStateStore {
     /// Adds or updates an activity. Keeps the original `startedAt` so "oldest waiting" stays fair.
     public func upsert(_ activity: Activity) {
         var a = activity
+        if peekScale != 1, a.content.meta["pn.peekScaled"] == nil {
+            switch a.lifetime {
+            case .transient(let s): a.lifetime = .transient(seconds: s * peekScale)
+            case .transientThenDot(let s): a.lifetime = .transientThenDot(seconds: s * peekScale)
+            case .sticky, .persistent: break
+            }
+            a.content.meta["pn.peekScaled"] = "1"
+        }
         if let existing = activities[a.id] { a.startedAt = existing.startedAt }
         if dismissed.contains(a.id) { a.showsInPeek = false }
+        if a.showsInPeek, activities[a.id] == nil, keepsQuiet?(a) == true { a.showsInPeek = false }
         activities[a.id] = a
         refresh()
     }

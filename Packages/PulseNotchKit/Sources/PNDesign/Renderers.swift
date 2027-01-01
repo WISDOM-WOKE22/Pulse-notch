@@ -200,6 +200,14 @@ public struct IslandModule: Identifiable {
     /// The module draws its own header row (Agents, Commands: Figma 01, 04), so the shell leaves the
     /// band beside the camera empty instead of showing the title and summary.
     public var drawsOwnHeader: Bool
+    /// Overrides `preferredHeight` for modules whose views differ in height (Agents › Usage).
+    public var height: (@MainActor () -> CGFloat)?
+    /// False hides the Home tile while it has nothing to say.
+    public var showsOnHome: @MainActor () -> Bool = { true }
+    /// A click on the Home tile; nil = open the module's tab.
+    public var onTileTap: (@MainActor () -> Void)?
+
+    @MainActor public var currentHeight: CGFloat { height?() ?? preferredHeight }
 
     public init(id: String, title: String, symbol: String, preferredHeight: CGFloat = 260,
                 badge: @escaping @MainActor () -> Int = { 0 },

@@ -72,7 +72,7 @@
 | Accent colour | Multicolour (follows macOS) · Blue · Purple · Pink · Red · Orange · Yellow · Green · Graphite | Multicolour |
 | Settings window | Segmented: Auto · Light · Dark | Auto |
 | Status colours | Read-only: Needs you amber, Running blue, Done green, Failed red (never themed, so meaning is stable) | — |
-| Size | Segmented: Compact · Standard · Large (expanded width 560 / 632 / 720 pt) | Standard |
+| Size | Cards: Minimal · Compact · Standard · Large (470 pt × 84 % / 560 × 92 % / 632 × 100 % / 720 × 110 %), plus Width (440–760 pt) and Height (80–115 % of each tab's own height) sliders, which switch to Custom. Content scales with the size, banners get narrower or wider too, and the closed island always matches the notch. Changing it opens the real island for a moment | Standard |
 | Corner roundness | Slider | 62 % |
 | Text size | Slider (90–130 %) | 100 % |
 | Album-art glow | Switch | On |
@@ -91,6 +91,7 @@ Rules:
 | Setting | Control | Default |
 |---|---|---|
 | Open the island by | Segmented: Hovering · Clicking | Hovering |
+| Hover shows (`interaction.hoverShows`) | Segmented: Strip · Whole island. The strip has the song and today's AI usage; a click opens Media or Agents › Usage. With no usage to show, the island opens as before | Strip |
 | Hover delay | Slider 0–1000 ms | 150 ms |
 | Close after the pointer leaves | Slider 0–1500 ms | 400 ms |
 | Hover pre-pulse (F23) | Switch | On |
@@ -143,6 +144,9 @@ Lyrics rows stay dimmed until **Show lyrics** is on.
   - Decide is shown only where the agent supports answering (AGENTS.md §3.1).
   - Each agent shows its Agent Tile logo and its hook status.
   - Agents found but not set up show **Set up…**.
+- **Usage:**
+  - Count today's tokens and spend (`agents.dailyUsage`): On. Reads only token counts from Claude Code's and Codex's own logs.
+  - Claude Code's limits: **Show limits…** / **Remove**, with a diff preview (status line relay, AGENTS.md §12).
 - **Approvals:**
   - Decision timeout: 15–300 s, default 60 s.
   - "Risky commands need a second Allow" is shown as *Always on*, not a switch.
@@ -172,6 +176,7 @@ Lyrics rows stay dimmed until **Show lyrics** is on.
   - Accessibility status, with Open System Settings.
 - **Battery:**
   - Show battery in the island: Always · When low · Never. Default: When low.
+  - Stay while charging: On. The level stays in the notch until the Mac is unplugged; agents, commands and music come first.
   - Show percentage: On.
   - Charging animation: On.
   - Show connected devices' batteries: On.

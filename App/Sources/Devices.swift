@@ -28,6 +28,13 @@ extension AppDelegate {
         }
         // Focus also quiets agent peeks (AGENTS.md §7.3).
         agents.alerting.isFocusOn = { [weak d] in d?.focus.isFocused ?? false }
+        // Activities › Devices: device peeks become dots during Focus and over full-screen apps.
+        store.keepsQuiet = { [weak self, weak d] a in
+            guard let self, a.category == .devices, a.id != Self.consentID, a.id != FocusLogic.activityID else { return false }
+            if settings[Settings.liveRespectFocus], d?.focus.isFocused == true { return true }
+            if !settings[Settings.liveOverFullScreen], let screen = NSScreen.main, FullScreenDetector.isFullScreen(on: screen) { return true }
+            return false
+        }
         agents.hapticsEnabled = settings[Settings.haptics]
         applyHTTPAPI()
         let http = settings.changes(of: Settings.localHTTPAPI)
@@ -35,6 +42,21 @@ extension AppDelegate {
         agents.typeReplies = settings[Settings.typeRepliesInTerminal]
         let typing = settings.changes(of: Settings.typeRepliesInTerminal)
         settingsTasks.append(Task { @MainActor [weak self] in for await _ in typing { self?.agents.typeReplies = self?.settings[Settings.typeRepliesInTerminal] ?? false } })
+        let remind: @MainActor () -> Void = { [weak self] in
+            guard let self else { return }
+            let m = settings[Settings.remindAfterMinutes]
+            agents.remindAfter = m > 0 ? TimeInterval(m * 60) : nil
+        }
+        remind()
+        let retention: @MainActor () -> Void = { [weak self] in
+            guard let self else { return }
+            agents.store.completedRetention = settings[Settings.keepFinishedHours] * 3600
+        }
+        retention()
+        let keep = settings.changes(of: Settings.keepFinishedHours)
+        settingsTasks.append(Task { @MainActor in for await _ in keep { retention() } })
+        let reminders = settings.changes(of: Settings.remindAfterMinutes)
+        settingsTasks.append(Task { @MainActor in for await _ in reminders { remind() } })
         let haptics = settings.changes(of: Settings.haptics)
         settingsTasks.append(Task { @MainActor [weak self] in for await _ in haptics { self?.agents.hapticsEnabled = self?.settings[Settings.haptics] ?? false } })
         for s in [d.bluetooth, d.audioRoute, d.capture, d.airDrop, d.focus, d.lowPower] as [any NotchService] { supervisor.register(s) }

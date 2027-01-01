@@ -1,0 +1,53 @@
+name: Bug report
+description: Something in PulseNotch doesn't work as expected.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. **Security problems go through [SECURITY.md](../blob/main/SECURITY.md), not here.**
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open the island
+        2. Click …
+        3. See …
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+      placeholder: "macOS 15.5"
+    validations:
+      required: true
+  - type: input
+    id: mac
+    attributes:
+      label: Mac model and display
+      placeholder: "MacBook Pro 14-inch M3 (notch) + external display"
+  - type: input
+    id: version
+    attributes:
+      label: PulseNotch version or commit
+      placeholder: "main @ abc1234"
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: [Island / shell, Agents, Commands / CI, Music, Devices, Battery / HUDs, Calendar, Settings, CLI tools, Other]
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: "Output of `log stream --predicate 'subsystem == \"app.pulsenotch\"' --level debug` while reproducing. Remove anything private first."
+      render: text

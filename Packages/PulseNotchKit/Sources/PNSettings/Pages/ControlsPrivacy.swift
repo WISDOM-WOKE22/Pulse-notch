@@ -19,6 +19,11 @@ struct ControlsTab: View {
                             store.saving(Settings.openTrigger, model) { $0 == .hover ? "Open on hover" : "Click to open" }.wrappedValue = on ? .hover : .click
                         }), label: "Open on hover")
                     }
+                    SRow("interaction.hoverShows", dimmed: store[Settings.openTrigger] != .hover) {
+                        SPill(key: Settings.hoverShows, options: [(.strip, "Strip"), (.island, "Whole island")], noun: "Hover shows")
+                            .disabled(store[Settings.openTrigger] != .hover)
+                    }
+                    .padding(.leading, 40)
                     HStack(alignment: .center, spacing: 16) {
                         VStack(alignment: .leading, spacing: 6) {
                             HStack {
@@ -52,6 +57,8 @@ struct ControlsTab: View {
                 SToggle(Settings.swipeToOpenClose)
                 SToggle(Settings.swipeToSkipTracks)
                 SToggle(Settings.twoFingerQuickMenu)
+                SToggle(Settings.scrollForVolume)
+                SToggle(Settings.escClosesIsland)
             }
 
             Card(title: "Shortcuts", detail: SettingsCatalog.row("shortcuts.global")?.detail, id: "shortcuts.global") {
@@ -81,6 +88,8 @@ struct ControlsTab: View {
                           options: [(0, "Never"), (1, "After 1 min"), (2, "After 2 min"), (5, "After 5 min")])
                 }
             }
+
+            SoundsCard()
         }
     }
 
@@ -121,6 +130,10 @@ struct PrivacyTab: View {
             .padding(16)
             .background(CardBackground())
             .id("privacy.permissions")
+
+            Card(title: "Screen sharing") {
+                SToggle(Settings.hideWhileSharing, icon: AnyView(IconTile.plain("rectangle.on.rectangle.slash")))
+            }
 
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
@@ -274,5 +287,65 @@ struct PermissionCard: View {
         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white.opacity(0.04))
             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(NC.hairline)))
         .accessibilityElement(children: .combine)
+    }
+}
+
+
+/// Controls › Sounds (F22, Figma Settings v2 · 09). Sounds follow peeks, so everything that keeps
+/// the island quiet keeps it silent too.
+struct SoundsCard: View {
+    @Environment(SettingsStore.self) private var store
+    @Environment(SettingsModel.self) private var model
+
+    var body: some View {
+        let off = !store[Settings.playSounds]
+        Card(title: "Sounds", detail: "Played with a peek, never while you're in the agent's window or in a Focus.") {
+            SToggle(Settings.playSounds, icon: AnyView(IconTile.plain("speaker.wave.2")))
+            SRow("sounds.set", dimmed: off) {
+                Pill(selection: Binding(get: { store[Settings.soundSet] }, set: { new in
+                    let old = (store[Settings.soundSet], store[Settings.eventSounds])
+                    store[Settings.soundSet] = new
+                    store[Settings.eventSounds] = AlertSounds.preset(new)
+                    play(AlertSounds.preset(new)["needsYou"] ?? "Glass")
+                    model.saved("Sound set · \(new.rawValue.capitalized)") {
+                        store[Settings.soundSet] = old.0; store[Settings.eventSounds] = old.1
+                    }
+                }), options: [(.soft, "Soft"), (.classic, "Classic"), (.minimal, "Minimal")], compact: true)
+            }
+            SliderRow(id: "sounds.volume", value: store.binding(Settings.soundVolume), range: 0...1, step: 0.05,
+                      readout: "\(Int((store[Settings.soundVolume] * 100).rounded())) %", minLabel: "Quiet", maxLabel: "Loud", dimmed: off) {
+                play(store[Settings.eventSounds]["needsYou"] ?? "Glass")
+                model.saved("Sound volume · \(Int((store[Settings.soundVolume] * 100).rounded())) %")
+            }
+            ForEach([("needsYou", "Needs you"), ("finished", "Finished"), ("failed", "Failed")], id: \.0) { id, title in
+                SRow(label: title, id: id == "needsYou" ? "sounds.events" : nil, dimmed: off) {
+                    HStack(spacing: 6) {
+                        SMenu(selection: soundBinding(id, title), options: AlertSounds.systemSounds.map { ($0, $0) })
+                        Button { play(soundBinding(id, title).wrappedValue) } label: {
+                            Image(systemName: "play.fill").font(.system(size: 10, weight: .bold)).foregroundStyle(NC.primary)
+                                .frame(width: 28, height: 28).background(Circle().fill(Color.white.opacity(0.08)))
+                        }
+                        .buttonStyle(PressStyle()).accessibilityLabel("Play \(title) sound")
+                    }
+                }
+            }
+        }
+    }
+
+    private func soundBinding(_ id: String, _ title: String) -> Binding<String> {
+        Binding(get: { store[Settings.eventSounds][id] ?? AlertSounds.preset(.soft)[id] ?? "Glass" },
+                set: { new in
+                    let old = store[Settings.eventSounds]
+                    var m = old; m[id] = new
+                    store[Settings.eventSounds] = m
+                    play(new)
+                    model.saved("\(title) sound · \(new)") { store[Settings.eventSounds] = old }
+                })
+    }
+
+    private func play(_ name: String) {
+        guard let s = NSSound(named: NSSound.Name(name))?.copy() as? NSSound else { return }
+        s.volume = Float(store[Settings.soundVolume])
+        s.play()
     }
 }
