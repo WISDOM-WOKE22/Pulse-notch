@@ -12,13 +12,12 @@ Thanks for helping. This guide covers how to set up, the rules the code follows 
 
 ```sh
 brew install xcodegen
+make signing # once: keeps macOS permissions across rebuilds (see README)
 make test    # Mac app package tests
 make run     # build and launch the Mac app
-
-# website (needs Node 22 and pnpm)
-make web-install
-make web-dev  # http://localhost:3000
 ```
+
+The website is a separate repository: [Pulse-notch-site](https://github.com/WISDOM-WOKE22/Pulse-notch-site).
 
 You need macOS 15 or later and Xcode 16 or later. See the [README](./README.md#getting-started) for the full list of `make` targets and the debug helpers (`pulsenotch://demo/...`, the Design Gallery).
 
@@ -29,7 +28,6 @@ You need macOS 15 or later and Xcode 16 or later. See the [README](./README.md#g
 - `macos/` is the Mac app. `macos/App/` is the thin app target: it wires modules together and owns the menu bar.
 - `macos/Packages/PulseNotchKit/` holds every module as its own target (`PNCore`, `PNShell`, `PNAgents`, …) plus the CLI tools.
 - **Feature modules never import each other.** They publish `Activity` values to `NotchStateStore` (in `PNCore`), and the shell renders them. A new feature is a new module or a change inside one module, plus wiring in `App/`.
-- `web/` is the website (Next.js). Its own [README](./web/README.md) explains how it's put together.
 - Specs live in [`docs/`](./docs). When a change alters behaviour described there, update the doc in the same pull request.
 
 ## Rules that never change
@@ -43,6 +41,7 @@ These protect users. Pull requests that break them won't be merged.
 5. PulseNotch only edits the config entries it owns, shows a diff first and keeps a backup.
 6. Third-party logos only identify their app or agent: never recolour, reshape or animate them. Unknown sources get a neutral icon.
 7. Don't ship switches that do nothing: unbuilt features stay hidden or are marked "Coming soon".
+8. **No permission prompt on launch.** Reading a permission's state must never prompt. Prompts come only from the one-time set-up window or from the user turning a feature on.
 
 ## Code style
 
@@ -57,7 +56,7 @@ These protect users. Pull requests that break them won't be merged.
 - Agent adapters are tested against recorded payloads in `macos/Packages/PulseNotchKit/Tests/PNAgentsTests/Fixtures/<agent>/<version>/`. When you add support for a new agent version, add its fixtures. Remove personal paths, tokens and prompts from recorded payloads before committing them.
 - UI changes: test that clicks and keys work, not just that the screen looks right. Add before and after screenshots to the pull request (launch with `-PNAllowCapture YES`).
 
-`make test` must pass before you open a pull request, and `make web-lint web-build` for website changes. CI runs both.
+`make test` must pass before you open a pull request. CI runs it, and builds the app.
 
 ## Sending a pull request
 

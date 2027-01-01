@@ -4,7 +4,7 @@
 
 > *Never alt-tab to babysit an agent again.*
 
-[![CI](https://github.com/OWNER/REPO/actions/workflows/ci.yml/badge.svg)](https://github.com/OWNER/REPO/actions/workflows/ci.yml)
+[![CI](https://github.com/WISDOM-WOKE22/Pulse-notch/actions/workflows/ci.yml/badge.svg)](https://github.com/WISDOM-WOKE22/Pulse-notch/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 ![macOS 15+](https://img.shields.io/badge/macOS-15%2B-black)
 ![Swift 6](https://img.shields.io/badge/Swift-6-orange)
@@ -32,24 +32,37 @@ Everything runs locally: nothing leaves your Mac, there is no account, and optio
 - A Mac running **macOS 15 Sequoia** or later (a notch is optional: Macs without one get a floating pill)
 - **Xcode 16** or later
 - [XcodeGen](https://github.com/yonaskolb/XcodeGen): `brew install xcodegen`
-- For the website only: Node 22 and [pnpm](https://pnpm.io)
 
 ## Getting started
 
 ```sh
-git clone https://github.com/OWNER/REPO.git pulsenotch
+git clone https://github.com/WISDOM-WOKE22/Pulse-notch.git pulsenotch
 cd pulsenotch
 make run        # generates the Xcode project, builds the Mac app and launches it
 ```
 
-Run `make` from the repo root: app commands pass through to `macos/Makefile`, and `make web-*` runs the website.
+Run `make` from the repo root: commands pass through to `macos/Makefile`. The website lives in its own repository, [Pulse-notch-site](https://github.com/WISDOM-WOKE22/Pulse-notch-site).
 
 A PulseNotch icon appears in the menu bar. To connect an agent, open **Settings → Agents** and install its hooks. PulseNotch shows the exact change to the agent's config and backs up the file before writing it.
+
+### Permissions that stay
+
+macOS remembers each permission (Accessibility, Bluetooth, Calendars, Downloads, Focus) for an app's **signature**. Local builds are signed ad hoc, and an ad-hoc signature changes with every build, so macOS treats each rebuild as a new app and asks again. Run this once:
+
+```sh
+make signing    # uses your Apple Development certificate, or creates a local "PulseNotch Local Signing" one
+make run        # grant the permissions one last time
+```
+
+From then on every build is signed with the same identity and macOS keeps your answers. On first launch PulseNotch shows a one-time **Set up PulseNotch** window: press **Allow all** and it asks for each permission the features you use need, one after another. It never prompts on launch after that. You can reopen it from **Settings → Privacy → Set up permissions…** or with `open pulsenotch://setup`.
+
+Signed releases use a Developer ID certificate and notarization, which keeps permissions across updates too.
 
 ### Make targets
 
 | Command | What it does |
 |---|---|
+| `make signing` | One time: a stable signing identity, so macOS keeps permissions across builds |
 | `make project` | Generate `PulseNotch.xcodeproj` from `project.yml` |
 | `make build` | Build the app (Debug) into `macos/build/` |
 | `make run` / `make stop` | Build and launch the app / quit it |
@@ -58,8 +71,6 @@ A PulseNotch icon appears in the menu bar. To connect an agent, open **Settings 
 | `make diagnose` | Hardware checks: notch geometry, brightness, media keys, battery, Now Playing, Bluetooth |
 | `make lint` | `swift-format lint` |
 | `make clean` | Remove build output and the generated project |
-| `make web-install` / `make web-dev` | Install the website's packages (pnpm) / run it at http://localhost:3000 |
-| `make web-build` / `make web-lint` | Production build / lint of the website |
 
 The Makefile uses `/Applications/Xcode.app` even if `xcode-select` points at the Command Line Tools. Override it with `DEVELOPER_DIR=…`.
 
@@ -102,10 +113,9 @@ To work in Xcode, run `make project` and open `macos/PulseNotch.xcodeproj`. The 
 │   │   └── Tests/                    one test target per module, with recorded fixtures
 │   ├── project.yml                   XcodeGen project definition
 │   └── Makefile
-├── web/                              the website (Next.js + Motion), see web/README.md
 ├── docs/                             product spec, feature specs, roadmap
 ├── .github/                          CI, issue and pull-request templates
-└── Makefile                          runs macos/ and web/ commands from the root
+└── Makefile                          runs macos/ commands from the root
 ```
 
 **Architecture rule:** feature modules never import each other. They publish `Activity` values to `NotchStateStore`, and the shell renders them. See [docs/BUILD_PLAN.md §2](./docs/BUILD_PLAN.md) for the module map.

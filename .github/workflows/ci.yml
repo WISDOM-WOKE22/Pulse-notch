@@ -19,7 +19,6 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       macos: ${{ steps.filter.outputs.macos }}
-      web: ${{ steps.filter.outputs.web }}
     steps:
       - uses: actions/checkout@v4
       - uses: dorny/paths-filter@v3
@@ -28,9 +27,6 @@ jobs:
           filters: |
             macos:
               - 'macos/**'
-              - '.github/workflows/ci.yml'
-            web:
-              - 'web/**'
               - '.github/workflows/ci.yml'
 
   macos-test:
@@ -71,25 +67,3 @@ jobs:
       - name: Build (Debug, ad-hoc signed)
         run: make -C macos build DEVELOPER_DIR="$(xcode-select -p)"
 
-  web:
-    name: Website · lint and build
-    needs: changes
-    if: needs.changes.outputs.web == 'true' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: web
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 12
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-          cache-dependency-path: web/pnpm-lock.yaml
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm run lint
-      - run: pnpm run build
