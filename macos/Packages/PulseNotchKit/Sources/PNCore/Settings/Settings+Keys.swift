@@ -133,6 +133,11 @@ public enum Settings {
     public static let deviceAccessGranted = SettingKey("live.deviceAccess", default: false)
     /// The in-island consent (L27) was shown and answered, so it never asks again.
     public static let deviceAccessAsked = SettingKey("live.deviceAccessAsked", default: false)
+    /// The one-time permission set-up (F8, Figma Settings v2 · 10) was shown: it never opens by
+    /// itself again, only from Settings › Privacy.
+    public static let permissionsSetupShown = SettingKey("setup.permissionsShown", default: false)
+    /// The Downloads folder was asked for once (macOS offers no way to read that status silently).
+    public static let downloadsAsked = SettingKey("setup.downloadsAsked", default: false)
 
     // S06 Music (MUSIC.md §9)
     public static let musicInIsland = SettingKey("music.showInIsland", default: true)
@@ -235,7 +240,7 @@ public enum Settings {
         .init(disabledCategories), .init(priorityOrder), .init(companionBubble), .init(preferMusicInBubble), .init(peekDuration),
         .init(keepFinishedHours), .init(mergeFinishes),
         .init(batteryLowPercent), .init(batteryCriticalPercent), .init(fullyChargedNotice),
-        .init(liveActivityModes), .init(hiddenDevices), .init(deviceAccessGranted), .init(deviceAccessAsked),
+        .init(liveActivityModes), .init(hiddenDevices), .init(deviceAccessGranted), .init(deviceAccessAsked), .init(permissionsSetupShown), .init(downloadsAsked),
         .init(musicInIsland), .init(lyricsEnabled), .init(lyricsInCompact), .init(upNextPeek),
         .init(trackChangePeek), .init(ignoredMusicApps), .init(youTubeMusicCompanion), .init(onlineCovers),
         .init(agentModes), .init(decisionTimeoutSeconds), .init(denyWithReason), .init(liveStepLine),

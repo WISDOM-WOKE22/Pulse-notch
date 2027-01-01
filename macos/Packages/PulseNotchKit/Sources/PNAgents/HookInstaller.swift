@@ -33,9 +33,12 @@ public struct HookInstaller: Sendable {
             }
         }
 
-        /// Events whose own timeout cap matters (SessionEnd/Interrupt are capped low by Codex).
-        func timeout(for event: String, decisionTimeout: Double) -> Int {
-            if DecisionEncoder.isApprovalEvent(agent: rawValue, event: event) { return Int(decisionTimeout) + 15 }
+        /// Seconds the agent lets each hook run. Approval hooks get the longest decision timeout plus
+        /// 15 s, whatever the current setting, so a longer timeout chosen later still works without a
+        /// reinstall (the hook itself gives up at the *current* timeout). SessionEnd/Interrupt are capped
+        /// low by Codex.
+        func timeout(for event: String) -> Int {
+            if DecisionEncoder.isApprovalEvent(agent: rawValue, event: event) { return Int(AgentModes.maxDecisionTimeout) + 15 }
             if self == .codex, event == "SessionEnd" || event == "Interrupt" { return 1 }
             return 5
         }
@@ -73,6 +76,61 @@ public struct HookInstaller: Sendable {
 
     func isOurs(_ command: String) -> Bool { command.contains("pulsenotch-hook") }
 
+    func command(_ target: Target, _ event: String) -> String { "\(shellQuote(hookPath)) \(target.rawValue) \(event)" }
+
+    // MARK: Health
+
+    /// One hook entry as the agent sees it.
+    struct Entry: Hashable { var event: String; var command: String; var timeout: Int }
+
+    /// The PulseNotch entries in the agent's config file (others' hooks are ignored).
+    func installedEntries(_ target: Target) -> Set<Entry> {
+        guard let data = try? Data(contentsOf: target.configURL(home: home)),
+              let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let hooks = root["hooks"] as? [String: Any] else { return [] }
+        var out = Set<Entry>()
+        for (event, value) in hooks {
+            for group in value as? [[String: Any]] ?? [] {
+                for h in [group] + (group["hooks"] as? [[String: Any]] ?? []) {
+                    guard let cmd = (h["command"] as? String) ?? (h["bash"] as? String), isOurs(cmd) else { continue }
+                    out.insert(Entry(event: event, command: cmd, timeout: (h["timeout"] as? Int) ?? (h["timeoutSec"] as? Int) ?? 0))
+                }
+            }
+        }
+        return out
+    }
+
+    func expectedEntries(_ target: Target) -> Set<Entry> {
+        Set(target.events.map { Entry(event: $0, command: command(target, $0), timeout: target.timeout(for: $0)) })
+    }
+
+    /// Installed, but not what this version would install: an event missing or renamed, the helper at
+    /// another path, or an old timeout (e.g. an approval hook that would be cut off before the decision
+    /// timeout). Compares entries, not bytes, so the agent reformatting its file isn't "outdated".
+    public func needsUpdate(_ target: Target) -> Bool {
+        let have = installedEntries(target)
+        return !have.isEmpty && have != expectedEntries(target)
+    }
+
+    public struct Health: Equatable, Sendable {
+        public var installed: Bool
+        /// The helper the hooks call exists and can run.
+        public var helperOK: Bool
+        public var upToDate: Bool
+        public var problems: [String]
+        public var ok: Bool { installed && helperOK && upToDate }
+    }
+
+    public func health(_ target: Target) -> Health {
+        let installed = isInstalled(target)
+        let helperOK = FileManager.default.isExecutableFile(atPath: hookPath) // follows links: a dangling link fails
+        let upToDate = !needsUpdate(target)
+        var problems: [String] = []
+        if installed, !helperOK { problems.append("The hook helper is missing at \(hookPath).") }
+        if installed, !upToDate { problems.append("The hooks are from an older version: update them.") }
+        return Health(installed: installed, helperOK: helperOK, upToDate: upToDate, problems: problems)
+    }
+
     public func isInstalled(_ target: Target) -> Bool {
         // Only the "hooks" section counts: the statusline relay also mentions pulsenotch-hook.
         guard let data = try? Data(contentsOf: target.configURL(home: home)) else { return false }
@@ -96,8 +154,8 @@ public struct HookInstaller: Sendable {
         root = stripped(root, target: target)
         var hooks = root["hooks"] as? [String: Any] ?? [:]
         for event in target.events {
-            let command = "\(shellQuote(hookPath)) \(target.rawValue) \(event)"
-            let timeout = target.timeout(for: event, decisionTimeout: decisionTimeout)
+            let command = command(target, event)
+            let timeout = target.timeout(for: event)
             guard timeout > Int(decisionTimeout) || !DecisionEncoder.isApprovalEvent(agent: target.rawValue, event: event) else { throw InstallError.timeoutTooShort }
             var list = hooks[event] as? [Any] ?? []
             switch target {

@@ -156,7 +156,7 @@ enum Doctor {
         let exists = FileManager.default.fileExists(atPath: path)
         print("socket      \(path): \(exists ? "present" : "missing — is PulseNotch running?")")
         let modes = AgentModes.load()
-        print("timeout     decision \(Int(modes.decisionTimeout)) s (hooks must allow ≥ \(Int(modes.decisionTimeout) + 15) s)")
+        print("timeout     decision \(Int(modes.decisionTimeout)) s (approval hooks are installed with \(Int(AgentModes.maxDecisionTimeout) + 15) s, enough for any setting)")
         guard exists else { return }
         let a = agent ?? "doctor"
         let msg = HookMessage(agent: a, event: "Doctor", hold: true, raw: "{}", env: Enrichment.collect(payload: "{}"))

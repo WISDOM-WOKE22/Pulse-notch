@@ -29,7 +29,7 @@ extension AppDelegate {
                 }
                 return .init(id: t.rawValue, name: kind.displayName, logoAsset: kind.logoAsset,
                              canDecide: AgentModes.decideCapable.contains(t.rawValue), mode: mode,
-                             installed: inst.isInstalled(t), detected: Self.cliFound(Self.cliName(t)))
+                             installed: inst.isInstalled(t), detected: Self.cliFound(Self.cliName(t)), needsUpdate: inst.needsUpdate(t))
             }
             let cursor = AgentKind.cursor
             rows.append(.init(id: "cursor", name: cursor.displayName, logoAsset: cursor.logoAsset, canDecide: false, mode: .off,
@@ -96,6 +96,7 @@ extension AppDelegate {
         }
 
         c.grantDeviceAccess = { [weak self] in self?.settings[Settings.deviceAccessGranted] = true }
+        c.openPermissionSetup = { [weak self] in self?.showPermissionSetup() }
         c.requestCalendarAccess = { [weak self] in self?.calendar.requestAccess() }
         syncCalendarContext(c)
         c.showLogs = {

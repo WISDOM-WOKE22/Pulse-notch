@@ -19,11 +19,14 @@ public final class SettingsContext {
         public var detected: Bool
         /// Set when the adapter isn't ready (e.g. "Waiting for confirmed hook docs").
         public var unavailableReason: String?
+        /// Installed hooks differ from what this version installs (Figma › Settings v2 · 04b).
+        public var needsUpdate: Bool
 
         public init(id: String, name: String, logoAsset: String?, canDecide: Bool, mode: AgentMode,
-                    installed: Bool, detected: Bool, unavailableReason: String? = nil) {
+                    installed: Bool, detected: Bool, unavailableReason: String? = nil, needsUpdate: Bool = false) {
             self.id = id; self.name = name; self.logoAsset = logoAsset; self.canDecide = canDecide
             self.mode = mode; self.installed = installed; self.detected = detected; self.unavailableReason = unavailableReason
+            self.needsUpdate = needsUpdate
         }
     }
 
@@ -88,6 +91,8 @@ public final class SettingsContext {
     public var calendars: [CalendarRow] = []
     public var requestCalendarAccess: () -> Void = {}
     public var grantDeviceAccess: () -> Void = {}
+    /// Opens the one-time permission set-up window again (Settings › Privacy).
+    public var openPermissionSetup: () -> Void = {}
 
     // Island
     /// Pulses the real island (hover / close delay preview).

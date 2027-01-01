@@ -1,0 +1,18 @@
+// Code signing (see README › "Permissions that stay").
+//
+// macOS remembers each permission (Accessibility, Bluetooth, Calendars, Downloads, Focus,
+// Automation) for an app *signature*. Xcode signs local builds ad hoc ("-"), and an ad-hoc
+// signature is a fingerprint of that exact build, so every rebuild looks like a new app and
+// macOS asks again.
+//
+// PN_SIGN_IDENTITY is the identity the built app is re-signed with after each build (by
+// scripts/sign-app.sh, a scheme post-action), so its signature stays the same from build to build:
+// - Local builds: run `make signing` once. It uses your Apple Development certificate if you
+//   have one, otherwise it creates a "PulseNotch Local Signing" certificate in your login keychain,
+//   and writes the choice to Config/Signing.local.xcconfig (not committed).
+// - Releases: "Developer ID Application: <Team>" plus notarization (BUILD_PLAN S52), which keeps
+//   permissions across updates for everyone.
+// Empty: builds stay ad hoc (they still work; macOS just asks again after each rebuild).
+PN_SIGN_IDENTITY =
+
+#include? "Signing.local.xcconfig"

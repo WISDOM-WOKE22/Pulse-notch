@@ -426,6 +426,9 @@ struct AgentRowView: View {
             Spacer(minLength: 8)
             if a.unavailableReason != nil {
                 EmptyView()
+            } else if a.installed, a.needsUpdate {
+                // Shows the exact change first, like Set up.
+                PillButton(title: "Update…", kind: .primary) { context.setUpAgent(a.id, true) }
             } else if a.installed {
                 Pill(selection: Binding(get: { a.mode }, set: { m in
                     context.setAgentMode(a.id, m)
@@ -455,6 +458,7 @@ struct AgentRowView: View {
     private var status: (String, Color) {
         let a = agent
         if let r = a.unavailableReason { return (r, NC.tertiary) }
+        if a.installed, a.needsUpdate { return ("Hooks need an update · approvals could stop early", PN.Palette.needsInput) }
         if a.installed {
             switch a.mode {
             case .off: return ("Hooks installed · off", NC.tertiary)

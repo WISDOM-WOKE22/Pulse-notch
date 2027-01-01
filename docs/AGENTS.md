@@ -50,7 +50,7 @@ This document defines how PulseNotch connects to AI agents, turns what they do i
 ```
 
 ### 2.1 `pulsenotch-hook` (bundled CLI)
-One small signed binary, installed to `~/.local/bin` (or `/usr/local/bin`), used by every shell-hook integration.
+One small signed binary, installed to `~/.local/bin` (or `/usr/local/bin`), used by every shell-hook integration. It is a **copy** of the helper inside the app, never a link: a link breaks as soon as the app moves (dragged to /Applications, rebuilt elsewhere), and then every hook fails. The app refreshes the copy on every launch while any agent or the status line uses it, and removes it when none does. Approval hooks are installed with the longest decision timeout + 15 s (315 s), so changing the timeout never needs a reinstall. Installed hooks that differ from what this version writes (event list, helper path, timeouts; compared entry by entry, not byte by byte) show **Update…** in Settings › Agents (Figma Settings v2 · 04b), which previews the diff like Set up.
 
 - **Call shape:** `pulsenotch-hook <agent> <event>`. It reads the hook JSON from **stdin** (Codex `notify` passes it as the **last argument** instead; the binary accepts both).
 - **Enrichment:** it adds what the agent doesn't send but Jump to Window needs:

@@ -53,12 +53,19 @@ struct LocalHTTPAPITests {
         let port = UInt16.random(in: 50_000...59_000)
         try api.start(port: port)
         defer { api.stop() }
-        try await Task.sleep(for: .milliseconds(200))
         var r = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/v1/events")!)
         r.httpMethod = "POST"
         r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         r.httpBody = Data(#"{"event":"start","agent":"bot","title":"Live"}"#.utf8)
-        let (_, resp) = try await URLSession.shared.data(for: r)
+        // The listener becomes ready asynchronously: retry "connection refused" for up to 3 s
+        // instead of guessing a fixed delay (a busy CI machine can take longer than 200 ms).
+        var resp: URLResponse?
+        for attempt in 0..<30 {
+            do { (_, resp) = try await URLSession.shared.data(for: r); break } catch let e as URLError
+                where e.code == .cannotConnectToHost && attempt < 29 {
+                try await Task.sleep(for: .milliseconds(100))
+            }
+        }
         #expect((resp as? HTTPURLResponse)?.statusCode == 202)
         #expect(got.count == 1 && got.first?.agent == "bot")
         r.setValue("Bearer wrong", forHTTPHeaderField: "Authorization")

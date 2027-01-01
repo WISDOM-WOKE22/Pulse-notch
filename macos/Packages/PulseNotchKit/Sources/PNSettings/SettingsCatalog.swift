@@ -243,7 +243,7 @@ public enum SettingsCatalog {
         r(.alerts, .controls, "Alerts", nil, "alerts.remindAfterMinutes", "Remind about unanswered requests", "Pulses again if you haven't answered, with a haptic tap.", ["escalate"]),
 
         // Privacy
-        r(.privacy, .privacy, "Permissions", nil, "privacy.permissions", "Permissions", "PulseNotch only asks when a feature needs it.", ["accessibility", "bluetooth", "calendar", "microphone", "automation"]),
+        r(.privacy, .privacy, "Permissions", nil, "privacy.permissions", "Permissions", "Asked once, in one go. macOS remembers each answer.", ["accessibility", "bluetooth", "calendar", "microphone", "automation", "setup", "downloads", "focus"]),
         r(.privacy, .privacy, "Screen sharing", nil, "privacy.hideWhileSharing", "Keep the island out of screen shares", "Screen sharing, recordings and screenshots skip it.", ["screen recording", "zoom share", "screenshot", "privacy"]),
         r(.alerts, .controls, "Sounds", nil, "sounds.enabled", "Play sounds", "Needs you, Finished and Failed each have a sound.", ["sound", "audio", "chime"]),
         r(.alerts, .controls, "Sounds", nil, "sounds.set", "Sound set", "Picking a set fills the three sounds below.", ["sound"]),

@@ -99,6 +99,7 @@ enum PermissionLinks {
         case microphone = "Privacy_Microphone"
         case automation = "Privacy_Automation"
         case files = "Privacy_FilesAndFolders"
+        case focus = "Privacy_Focus"
     }
     static func open(_ pane: Pane) {
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane.rawValue)") {

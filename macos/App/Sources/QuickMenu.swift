@@ -104,9 +104,10 @@ enum QuickMenu {
                 sub.addItem(i)
             }
             sub.addItem(.separator())
-            sub.addItem(item(installed ? "Reinstall Hooks…" : "Install Hooks…") { app.confirmHooks(target, install: true) })
+            let outdated = inst.needsUpdate(target)
+            sub.addItem(item(outdated ? "Update Hooks…" : installed ? "Reinstall Hooks…" : "Install Hooks…") { app.confirmHooks(target, install: true) })
             if installed { sub.addItem(item("Remove Hooks…") { app.confirmHooks(target, install: false) }) }
-            let row = NSMenuItem(title: target.displayName + (installed ? "" : " — not set up"), action: nil, keyEquivalent: "")
+            let row = NSMenuItem(title: target.displayName + (outdated ? " — needs an update" : installed ? "" : " — not set up"), action: nil, keyEquivalent: "")
             row.submenu = sub
             m.addItem(row)
         }

@@ -35,7 +35,7 @@ struct InstallerTests {
         let pre = hooks["PreToolUse"] as! [[String: Any]]
         #expect(pre.count == 2, "user's guard.sh kept")
         let perm = (hooks["PermissionRequest"] as! [[String: Any]])[0]["hooks"] as! [[String: Any]]
-        #expect(perm[0]["timeout"] as? Int == 75, "decision timeout + 15")
+        #expect(perm[0]["timeout"] as? Int == 315, "longest decision timeout + 15, whatever the setting")
         #expect(perm[0]["command"] as? String == "/Users/me/.local/bin/pulsenotch-hook claude-code PermissionRequest")
         #expect(inst.isInstalled(.claudeCode))
         // Reinstall doesn't duplicate.
@@ -80,7 +80,7 @@ struct InstallerTests {
         let cp = try JSONSerialization.jsonObject(with: Data(contentsOf: root.appending(path: ".copilot/hooks/pulsenotch.json"))) as! [String: Any]
         #expect(cp["version"] as? Int == 1)
         let pr = ((cp["hooks"] as! [String: Any])["permissionRequest"] as! [[String: Any]])[0]
-        #expect(pr["timeoutSec"] as? Int == 75)
+        #expect(pr["timeoutSec"] as? Int == 315)
         let codex = try JSONSerialization.jsonObject(with: inst.planInstall(.codex).after!) as! [String: Any]
         let end = (((codex["hooks"] as! [String: Any])["SessionEnd"] as! [[String: Any]])[0]["hooks"] as! [[String: Any]])[0]
         #expect(end["timeout"] as? Int == 1)

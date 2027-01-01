@@ -50,10 +50,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Shortcuts recorded in Settings › Keyboard & Shortcuts.
     var globalShortcuts: [HotKey] = []
     lazy var settingsWindow: SettingsWindowController = makeSettingsWindow()
+    lazy var setupWindow: SetupWindowController = makeSetupWindow()
 
     private(set) var menuBar: MenuBarController?
     var settingsTasks: [Task<Void, Never>] = []
     private var trustPoll: Task<Void, Never>?
+    /// Last seen value of "hide the macOS HUD", to prompt only when the user switches it on.
+    private var hudSuppressionWasOn: Bool?
     private var galleryWindow: NSWindow?
     private var sounds: AlertSoundPlayer?
 
@@ -97,6 +100,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main
         ) { [weak self] _ in MainActor.assumeIsolated { self?.applyAccessibilityOptions() } }
+        showPermissionSetupIfNeeded()
     }
 
     /// Opening the app again (Finder, Spotlight) shows Settings: the way back in when the menu bar
@@ -172,12 +176,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// F4: suppression needs Accessibility. Ask only when the user turns it on, then start the tap
     /// as soon as permission is granted.
-    private func applyHUDSuppression() {
+    ///
+    /// A launch or an unrelated settings change never prompts: only switching the setting on does
+    /// (the one-time set-up asks for Accessibility otherwise).
+    func applyHUDSuppression() {
+        let on = settings[Settings.suppressSystemHUD]
+        let justTurnedOn = hudSuppressionWasOn == false && on
+        hudSuppressionWasOn = on
         trustPoll?.cancel()
-        guard settings[Settings.suppressSystemHUD] else { mediaKeys.stop(); return }
+        guard on else { mediaKeys.stop(); return }
         // Illumination keys only when the backlight API works, so they're never swallowed for nothing.
         if KeyboardBacklight.isAvailable { mediaKeys.handled.formUnion([.illuminationUp, .illuminationDown]) }
         if mediaKeys.start() { return }
+        guard justTurnedOn else { return }
         MediaKeyTapProbe.requestTrust()
         trustPoll = Task { [weak self] in
             for _ in 0..<120 { // wait up to 2 minutes for the user to grant it
@@ -276,6 +287,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #if DEBUG
         if url.host == "demo" || url.host == "island" || url.host == "set" || url.host == "agents" { return handleDebugURL(url) }
         #endif
+        if url.host == "setup" { return showPermissionSetup() }
         if let link = SettingsDeepLink(url: url) { showSettings(link) }
     }
 

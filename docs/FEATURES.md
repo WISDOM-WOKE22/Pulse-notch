@@ -399,7 +399,7 @@ Notch-native HUDs for volume and brightness, which optionally replace the macOS 
 ### Onboarding (first launch)
 1. **Welcome:** a short animated preview of the island.
 2. **Pick modules:** toggles for Agents, HUDs, Battery, Media and Calendar. Agents and Battery are on by default.
-3. **Permissions:** requested **only** for enabled modules, each with a one-sentence reason.
+3. **Permissions:** one window (Figma › Settings v2 · 10) lists the permissions the enabled modules need, each with a one-sentence reason. **Allow all** asks for them one after another (in-app prompts first, Accessibility last, detected automatically once switched on). Shown once; reopened from Settings › Privacy or `pulsenotch://setup`. A launch never prompts; builds keep the same signature (`make signing`, Developer ID for releases) so macOS keeps every answer.
 4. **Agent setup:** detects installed agent CLIs and offers "Install hook".
 5. **Done:** the island plays a demo "agent done" animation.
 

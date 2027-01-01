@@ -4,9 +4,10 @@ KIT := Packages/PulseNotchKit
 BUILD := build
 APP := $(BUILD)/Build/Products/Debug/PulseNotch.app
 
-.PHONY: help project build test run stop tools diagnose clean lint
+.PHONY: help project build test run stop tools diagnose clean lint signing
 
 help:
+	@echo "make signing   one-time: a stable signing identity so macOS keeps permissions across builds"
 	@echo "make project   generate PulseNotch.xcodeproj from project.yml"
 	@echo "make build     build the app (Debug)"
 	@echo "make test      run all package tests"
@@ -23,6 +24,11 @@ project:
 build: project
 	xcodebuild -project PulseNotch.xcodeproj -scheme PulseNotch -configuration Debug \
 	  -derivedDataPath $(BUILD) -destination 'platform=macOS' build -quiet
+	@codesign -d -r- $(APP) 2>&1 | grep -q 'certificate' && echo "Signed with a stable identity: permissions are kept across builds." \
+	  || echo "Note: ad-hoc signed, so macOS asks for permissions again after each rebuild. Run 'make signing' once to fix that."
+
+signing:
+	@scripts/setup-signing.sh
 
 test:
 	swift test --package-path $(KIT)
@@ -44,7 +50,7 @@ diagnose:
 	$(KIT)/.build/debug/pn-diagnose
 
 lint:
-	@command -v swift-format >/dev/null && swift-format lint --recursive App $(KIT)/Sources $(KIT)/Tests || echo "swift-format not found (ships with Xcode 16+: xcrun swift-format)"
+	@xcrun --find swift-format >/dev/null 2>&1 && xcrun swift-format lint --recursive App $(KIT)/Sources $(KIT)/Tests || echo "swift-format not found (it ships with Xcode 16 and later)"
 
 clean:
 	rm -rf $(BUILD) $(KIT)/.build PulseNotch.xcodeproj

@@ -115,9 +115,13 @@ struct PrivacyTab: View {
             hero
 
             VStack(alignment: .leading, spacing: 10) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Permissions").font(.system(size: 15, weight: .semibold)).foregroundStyle(NC.primary)
-                    Text(SettingsCatalog.row("privacy.permissions")?.detail ?? "").font(.system(size: 11)).foregroundStyle(NC.secondary)
+                HStack(alignment: .top, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Permissions").font(.system(size: 15, weight: .semibold)).foregroundStyle(NC.primary)
+                        Text(SettingsCatalog.row("privacy.permissions")?.detail ?? "").font(.system(size: 11)).foregroundStyle(NC.secondary)
+                    }
+                    Spacer(minLength: 8)
+                    PillButton(title: "Set up permissions…") { context.openPermissionSetup() }
                 }
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
                     PermissionCard(symbol: "accessibility", title: "Accessibility", use: "Volume HUD and shortcuts", state: perms.accessibility, pane: .accessibility)

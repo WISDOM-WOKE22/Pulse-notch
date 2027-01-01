@@ -4,6 +4,11 @@ Notable changes to PulseNotch. The format follows [Keep a Changelog](https://kee
 
 ## [Unreleased]
 
+### Fixed
+- Agent hooks stopped working when the app moved: `~/.local/bin/pulsenotch-hook` is now a copy refreshed on every launch, not a link.
+- Approval hooks could be cut off when the decision timeout was raised above 60 s; they now allow 315 s. Outdated installs show **Update…**.
+- Permissions no longer asked again on every launch: one-time set-up window and `make signing` for a stable signature.
+
 ### Added
 - Calendar: your next meeting in the island with a Join button for Zoom, Google Meet, Teams and Webex; a Calendar module with the day's events and a month grid.
 - Settings v2: one dark window with six tabs (Home, Look, Activities, Agents, Controls, Privacy), cards with live previews, and ⌘F search.

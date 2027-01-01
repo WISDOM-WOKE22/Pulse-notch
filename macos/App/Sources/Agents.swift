@@ -10,6 +10,7 @@ import SwiftUI
 /// Agents wiring (M2): service, actions, hotkeys, hook installation.
 extension AppDelegate {
     func setUpAgents() {
+        refreshHookHelper()
         supervisor.register(commands)
         supervisor.setEnabled(true, serviceID: commands.id)
         agentHub.onCommandMessage = { [unowned self] msg in commands.ingest(msg) }
@@ -55,13 +56,13 @@ extension AppDelegate {
 
     // MARK: Hooks
 
-    /// The hook binary inside the app bundle, linked from ~/.local/bin (AGENTS.md §2.1).
+    /// The hook binary inside the app bundle, copied to ~/.local/bin (AGENTS.md §2.1, HookHelperFile).
     var bundledHook: URL? {
         let url = Bundle.main.bundleURL.appending(path: "Contents/Helpers/pulsenotch-hook")
         return FileManager.default.isExecutableFile(atPath: url.path) ? url : nil
     }
 
-    var linkedHookPath: String { FileManager.default.homeDirectoryForCurrentUser.appending(path: ".local/bin/pulsenotch-hook").path }
+    var linkedHookPath: String { HookHelperFile.defaultURL.path }
 
     func installer() -> HookInstaller {
         HookInstaller(hookPath: linkedHookPath, decisionTimeout: agentHub.modes.decisionTimeout)
@@ -84,7 +85,7 @@ extension AppDelegate {
             NSApp.activate()
             guard alert.runModal() == .alertFirstButtonReturn else { return }
             try inst.apply(plan, isInstall: install)
-            if install { runDoctor(target) }
+            if install { runDoctor(target) } else { removeHookHelperIfUnused() }
         } catch {
             info("Couldn't change \(target.displayName) hooks", error.localizedDescription)
         }
@@ -113,6 +114,7 @@ extension AppDelegate {
             guard alert.runModal() == .alertFirstButtonReturn else { return }
             try inst.applyStatusline(plan, isInstall: install)
             agents.limitsConnected = inst.isStatuslineInstalled()
+            if !install { removeHookHelperIfUnused() }
         } catch {
             info("Couldn't change Claude Code's status line", error.localizedDescription)
         }
@@ -161,16 +163,36 @@ extension AppDelegate {
     /// ~/.local/bin/pulsenotch-hook → the bundled binary (a symlink, so app updates carry over).
     func linkHookBinary() throws {
         guard let hook = bundledHook else { throw CocoaError(.fileNoSuchFile, userInfo: [NSLocalizedDescriptionKey: "The hook helper is missing from the app bundle."]) }
-        let fm = FileManager.default
-        let link = URL(fileURLWithPath: linkedHookPath)
-        try fm.createDirectory(at: link.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if let dest = try? fm.destinationOfSymbolicLink(atPath: link.path), dest == hook.path { return }
-        if fm.fileExists(atPath: link.path) || (try? fm.destinationOfSymbolicLink(atPath: link.path)) != nil { try fm.removeItem(at: link) }
-        try fm.createSymbolicLink(at: link, withDestinationURL: hook)
+        try HookHelperFile.refresh(from: hook, create: true)
+    }
+
+    /// Every launch: keep ~/.local/bin/pulsenotch-hook an exact copy of this app's helper whenever any
+    /// agent calls it, so hooks keep working after the app moves or updates. Writes only that one file;
+    /// agent configs are changed only after the user confirms a diff.
+    func refreshHookHelper() {
+        guard let hook = bundledHook else { return }
+        let inst = installer()
+        let used = HookInstaller.Target.allCases.contains(where: inst.isInstalled) || inst.isStatuslineInstalled()
+        do {
+            let outcome = try HookHelperFile.refresh(from: hook, create: used)
+            if case .written(let link) = outcome {
+                Log.core.info("Hook helper refreshed\(link.map { " (was a link to \($0))" } ?? "", privacy: .public)")
+            }
+        } catch {
+            Log.core.error("Hook helper refresh failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    func removeHookHelperIfUnused() {
+        let inst = installer()
+        guard !HookInstaller.Target.allCases.contains(where: inst.isInstalled), !inst.isStatuslineInstalled() else { return }
+        HookHelperFile.remove()
     }
 
     func runDoctor(_ target: HookInstaller.Target) {
         guard let hook = bundledHook else { return }
+        refreshHookHelper()
+        let health = installer().health(target)
         let p = Process()
         p.executableURL = hook
         p.arguments = ["doctor", target.rawValue]
@@ -179,7 +201,9 @@ extension AppDelegate {
         try? p.run()
         p.waitUntilExit()
         let out = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        info("\(target.displayName) hooks installed", out + "\nStart a new \(target.displayName) session to see it in the island.")
+        let status = health.ok ? "hooks       installed, up to date, helper ok\n" : health.problems.map { "problem     \($0)\n" }.joined()
+        info(health.ok ? "\(target.displayName) hooks are working" : "\(target.displayName) hooks need attention",
+             status + out + "\nStart a new \(target.displayName) session to see it in the island.")
     }
 
     /// F3.4: the local HTTP API runs only while its setting is on.

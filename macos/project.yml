@@ -8,6 +8,11 @@ options:
   createIntermediateGroups: true
   developmentLanguage: en
 
+# PN_SIGN_IDENTITY (a stable signing identity, so macOS keeps permissions across builds).
+configFiles:
+  Debug: Config/Signing.xcconfig
+  Release: Config/Signing.xcconfig
+
 settings:
   base:
     SWIFT_VERSION: "6.0"
@@ -15,7 +20,7 @@ settings:
     CURRENT_PROJECT_VERSION: "1"
     ENABLE_HARDENED_RUNTIME: YES
     DEAD_CODE_STRIPPING: YES
-    # Local builds are ad-hoc signed. Developer ID signing is set up in S52 (decision D2).
+    # Xcode signs ad hoc; scripts/sign-app.sh then re-signs with PN_SIGN_IDENTITY (Config/Signing.xcconfig).
     CODE_SIGN_IDENTITY: "-"
     CODE_SIGN_STYLE: Manual
     DEVELOPMENT_TEAM: ""
@@ -124,6 +129,11 @@ schemes:
     build:
       targets:
         PulseNotch: all
+      postActions:
+        - name: Stable signature
+          settingsTarget: PulseNotch
+          script: |
+            "$SRCROOT/scripts/sign-app.sh"
     run:
       config: Debug
     test:

@@ -17,6 +17,11 @@ public struct AgentModes: Codable, Sendable, Equatable {
 
     public func mode(for agent: String) -> Mode { modes[agent] ?? .observe }
 
+    /// The decision timeout's range (Settings › Agents › Approvals). Installed approval hooks always allow
+    /// the maximum, so changing the timeout never needs a reinstall.
+    public static let minDecisionTimeout: Double = 15
+    public static let maxDecisionTimeout: Double = 300
+
     /// Agents whose decision output is documented and implemented; others can never be put in Decide.
     public static let decideCapable: Set<String> = ["claude-code", "codex", "copilot"]
 
@@ -28,7 +33,7 @@ public struct AgentModes: Codable, Sendable, Equatable {
 
     public static func load(from url: URL = fileURL) -> AgentModes {
         guard let data = try? Data(contentsOf: url), let m = try? JSONDecoder().decode(AgentModes.self, from: data) else { return AgentModes() }
-        return AgentModes(modes: m.modes, decisionTimeout: min(max(m.decisionTimeout, 15), 300))
+        return AgentModes(modes: m.modes, decisionTimeout: min(max(m.decisionTimeout, minDecisionTimeout), maxDecisionTimeout))
     }
 
     public func save(to url: URL = fileURL) throws {
